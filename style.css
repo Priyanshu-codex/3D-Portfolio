@@ -124,7 +124,8 @@ a {
   z-index: 9998;
   transform: translate(-50%, -50%);
   opacity: 0;
-  transition: transform 0.1s ease-out, width 0.3s, height 0.3s, background-color 0.3s, opacity 0.2s;
+  /* Position is smoothed in JS; avoid restarting a CSS transition every frame. */
+  transition: width 0.3s, height 0.3s, background-color 0.3s, opacity 0.2s;
 }
 
 .cursor-active .cursor-dot,
@@ -2316,7 +2317,7 @@ body {
     justify-content: space-between;
   }
 
-  .principle-card {
+  .principle-card-inner {
     gap: 1.75rem;
     padding: 1.5rem;
     border-radius: 22px;
