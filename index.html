@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Priyanshu Mahobia | Creative Developer</title>
+  <meta name="description" content="Portfolio of Priyanshu Mahobia, a Computer Science student and Creative Developer." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23111111'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Inter,Arial,sans-serif' font-weight='800' font-size='28'%3EPM%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@300;400;600;700&family=Inter:wght@400;800;900&display=swap" rel="stylesheet">
+</head>
+<body>
+  
+  <!-- Custom Cursor -->
+  <div class="cursor-dot"></div>
+  <div class="cursor-outline"></div>
+
+  <!-- WebGL Background Container -->
+  <div id="webgl-container"></div>
+
+  <!-- Main Content Wrapper for Lenis -->
+  <div id="smooth-wrapper">
+    <div id="smooth-content">
+
+      <!-- Navigation -->
+      <nav class="navbar">
+        <div class="logo">PM.</div>
+        <ul class="nav-links">
+          <li><a href="#about" class="magnetic">About</a></li>
+          <li><a href="#projects" class="magnetic">Work</a></li>
+          <li><a href="#contact" class="magnetic">Contact</a></li>
+        </ul>
+        <a href="#contact" class="nav-cta magnetic">Let's talk &rarr;</a>
+      </nav>
+
+      <!-- Top Elements -->
+      <div class="top-left-greeting">👋 Hello!</div>
+      <div class="top-right-info">
+        <div class="live-time" id="live-time">00:00 AM</div>
+        <div class="live-date" id="live-date">Month 00, 0000</div>
+        <div class="social-icons">
+          <a href="https://github.com/priyanshu-codex" target="_blank" rel="noopener noreferrer" class="magnetic">GH</a>
+          <a href="https://www.linkedin.com/in/priyanshu-mahobia-b71b85309/" target="_blank" rel="noopener noreferrer" class="magnetic">IN</a>
+        </div>
+      </div>
+
+      <!-- Hero Section -->
+      <section id="hero" class="section hero-section">
+        <div class="hero-content">
+          <div class="bg-characters">PM</div>
+          
+          <div class="circular-text">
+            <svg viewBox="0 0 100 100">
+              <path id="circlePath" d="M 50, 50 m -40, 0 a 40,40 0 1,1 80,0 a 40,40 0 1,1 -80,0" fill="none" />
+              <text>
+                <textPath href="#circlePath" startOffset="0%">Creative Developer • UI/UX Design • WebGL • React •</textPath>
+              </text>
+            </svg>
+          </div>
+
+          <h2 id="hello-subtitle" class="hero-subtitle" style="display: none;">Hello, I am</h2>
+          
+          <div class="title-wrapper">
+            <h1 class="hero-title" aria-label="Priyanshu Mahobia">
+               <span class="title-line" id="title-first">Priyanshu</span>
+               <span class="title-line" id="title-last">Mahobia</span>
+            </h1>
+            <button
+              id="sound-toggle"
+              type="button"
+              class="sound-icon"
+              aria-label="Pronounce Priyanshu Mahobia"
+              aria-pressed="false"
+              title="Hear pronunciation"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path class="speaker-wave wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path class="speaker-wave wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+            </button>
+          </div>
+
+          <p class="hero-role">Creative Developer & CS Student</p>
+          <div class="scroll-indicator">
+            <div class="mouse"></div>
+            <span>Scroll to explore</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- About Section -->
+      <section id="about" class="section about-section">
+        <div class="container">
+          <div class="about-text">
+            <p class="reveal-text">I craft immersive digital experiences.</p>
+            <p class="reveal-text">Combining logic with aesthetics,</p>
+            <p class="reveal-text">I bring ideas to life through code.</p>
+            <p class="reveal-text">Currently exploring WebGL & Interactions.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tech Stack Section -->
+      <section id="tech-stack" class="section tech-section">
+        <div id="tech-canvas-container"></div>
+        <div class="container">
+          <h2 class="section-title">The Arsenal</h2>
+          <div class="tech-organic-container">
+            <div class="tech-glass-orb" data-z="-500" data-speed="1.2">HTML5</div>
+            <div class="tech-glass-orb" data-z="-800" data-speed="1.5">JavaScript</div>
+            <div class="tech-glass-orb" data-z="-300" data-speed="2.0">React</div>
+            <div class="tech-glass-orb" data-z="-1200" data-speed="0.9">Tailwind CSS</div>
+            <div class="tech-glass-orb" data-z="-1000" data-speed="1.3">Node.js</div>
+            <div class="tech-glass-orb" data-z="-1600" data-speed="0.7">Express.js</div>
+            <div class="tech-glass-orb" data-z="-2200" data-speed="0.5">PHP</div>
+            <div class="tech-glass-orb" data-z="-1500" data-speed="0.8">MySQL</div>
+            <div class="tech-glass-orb" data-z="-1100" data-speed="1.0">MongoDB</div>
+            <div class="tech-glass-orb" data-z="-1800" data-speed="0.6">Git</div>
+            <div class="tech-glass-orb" data-z="-600" data-speed="1.4">GitHub</div>
+            <div class="tech-glass-orb" data-z="-2500" data-speed="0.4">Figma</div>
+            <div class="tech-glass-orb" data-z="-100" data-speed="2.5">GSAP</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Projects Section -->
+      <section id="projects" class="projects-section">
+        <div class="projects-pin-wrapper">
+          <div class="container project-header-container">
+            <h2 class="section-title">Selected Works</h2>
+          </div>
+          
+          <div class="projects-scroll-track">
+            <div class="project-list">
+              
+              <div class="project-card magnetic-card">
+                <div class="project-image">
+                  <div class="placeholder-img">Project Alpha</div>
+                </div>
+                <div class="project-info">
+                  <h3>E-Commerce Platform</h3>
+                  <p>A full-stack cinematic shopping experience.</p>
+                  <span class="tech-tag">React + ThreeJS</span>
+                </div>
+              </div>
+
+              <div class="project-card magnetic-card">
+                <div class="project-image">
+                  <div class="placeholder-img">Project Beta</div>
+                </div>
+                <div class="project-info">
+                  <h3>Creative Agency</h3>
+                  <p>Award-winning interactive portfolio for an agency.</p>
+                  <span class="tech-tag">HTML + GSAP</span>
+                </div>
+              </div>
+
+              <div class="project-card magnetic-card">
+                <div class="project-image">
+                  <div class="placeholder-img">Project Gamma</div>
+                </div>
+                <div class="project-info">
+                  <h3>WebGL Data Viz</h3>
+                  <p>Abstract 3D representations of data sets.</p>
+                  <span class="tech-tag">JavaScript + WebGL</span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Freelance Experience Module -->
+      <section id="freelance" class="freelance-section">
+        <!-- 1. ENTRY GATE -->
+        <div class="freelance-entry panel">
+          <p class="freelance-entry-text">You are entering my freelance universe</p>
+        </div>
+
+        <!-- 2. IDENTITY REVEAL -->
+        <div class="freelance-identity panel">
+          <div class="identity-text-container">
+            <p class="identity-line">I don't just write code.</p>
+            <p class="identity-line">I build digital ecosystems.</p>
+            <p class="identity-line">Experiences that feel alive.</p>
+          </div>
+        </div>
+
+        <!-- 3 & 4. ENHANCED CAPABILITIES (STACKED CARDS) -->
+        <div id="capabilities-pin" class="capabilities-section">
+          <div class="capabilities-header">
+            <h2 id="capabilities-title" class="sub-heading">Capabilities</h2>
+            <p class="capabilities-sub">Building high-end, scalable digital solutions</p>
+          </div>
+          <div class="cards-stack-container">
+            <!-- Card 1 -->
+            <div class="stack-card interactive-unit card-1">
+              <div class="card-inner">
+                <div class="card-content">
+                  <h3>Web Development</h3>
+                  <p>High-performance frontends crafted from the ground up to ensure flawless rendering, lightning fast loads, and an exceptionally smooth user experience across all devices.</p>
+                </div>
+                <div class="card-visual visual-web"></div>
+              </div>
+            </div>
+            <!-- Card 2 -->
+            <div class="stack-card interactive-unit card-2">
+              <div class="card-inner">
+                <div class="card-content">
+                  <h3>UI/UX Design</h3>
+                  <p>Intuitive user flows mixed with highly premium visual aesthetics. Translating complex system architectures into beautiful, human-centered interfaces.</p>
+                </div>
+                <div class="card-visual visual-ui"></div>
+              </div>
+            </div>
+            <!-- Card 3 -->
+            <div class="stack-card interactive-unit card-3">
+              <div class="card-inner">
+                <div class="card-content">
+                  <h3>Full Stack Apps</h3>
+                  <p>Robust scalable architectures supporting interactive frontends with powerful backend logic. From Node.js environments to secure, high-traffic database management.</p>
+                </div>
+                <div class="card-visual visual-full"></div>
+              </div>
+            </div>
+            <!-- Card 4 -->
+            <div class="stack-card interactive-unit card-4">
+              <div class="card-inner">
+                <div class="card-content">
+                  <h3>Interactive Experiences</h3>
+                  <p>Immersive motion environments natively powered by WebGL and Three.js. Erasing the boundary between typical web pages and seamless digital reality.</p>
+                </div>
+                <div class="card-visual visual-3d"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. ENHANCED PROCESS JOURNEY (ASYMMETRIC PINNED SCROLL) -->
+        <div id="process-pin" class="process-section">
+          
+          <div class="process-split-layout">
+            <!-- Left Side Anchor (Pinned) -->
+            <div class="process-anchor">
+              <p class="anchor-label">The Process</p>
+              <div class="anchor-number-mask">
+                <div class="anchor-number-track">
+                  <span class="step-num">01</span>
+                  <span class="step-num">02</span>
+                  <span class="step-num">03</span>
+                  <span class="step-num">04</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Side Flow (Scrolling) -->
+            <div class="process-flow">
+              <div class="process-step" data-step="0">
+                <div class="step-content">
+                  <h3>Discovery</h3>
+                  <p>We begin by dismantling assumptions. Deep dives into your brand architecture, target audience pain points, and technical requirements establish a bulletproof aesthetic and strategic baseline.</p>
+                </div>
+              </div>
+              <div class="process-step" data-step="1">
+                <div class="step-content">
+                  <h3>Planning</h3>
+                  <p>Every interaction is mapped. From GSAP physics to complete user journey funnels. We create high-fidelity prototypes and technical blueprints ensuring no devastating surprises later.</p>
+                </div>
+              </div>
+              <div class="process-step" data-step="2">
+                <div class="step-content">
+                  <h3>Development</h3>
+                  <p>The code is weaponized. Clean, scalable architectures fused with complex WebGL and motion environments. Everything built to hit and sustain optimal 60fps performance benchmarks.</p>
+                </div>
+              </div>
+              <div class="process-step" data-step="3">
+                <div class="step-content">
+                  <h3>Delivery</h3>
+                  <p>Deployment to production edges. Comprehensive audits ensuring pixel-perfect responsiveness, security, and lightning fast loads before unleashing the final masterpiece.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- 7. FINAL CALL-TO-ACTION -->
+        <div class="freelance-cta panel">
+          <h2 class="insane-heading">Let's Build Something Insane Together</h2>
+          <button class="magnetic cta-big-btn">
+            <span>Start a Project</span>
+            <div class="cta-glow"></div>
+          </button>
+        </div>
+      </section>
+
+      <!-- Experience Journey Section -->
+      <section id="experience" class="section experience-section">
+        <div class="container">
+          <h2 class="section-title">The Journey</h2>
+          <div class="timeline">
+            
+            <div class="timeline-item">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <span class="timeline-date">2024 - Present</span>
+                <h3>Freelance Creative Developer</h3>
+                <p>Building high-end web experiences for global clients.</p>
+              </div>
+            </div>
+
+            <div class="timeline-item">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <span class="timeline-date">2022 - 2026</span>
+                <h3>Computer Science Degree</h3>
+                <p>Deep dive into algorithms, architecture, and advanced computing.</p>
+              </div>
+            </div>
+
+            <div class="timeline-item">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <span class="timeline-date">2021</span>
+                <h3>First Line of Code</h3>
+                <p>Wrote my first HTML file and fell in love with the web.</p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- Contact Section -->
+      <section id="contact" class="section contact-section">
+        <div class="container glass-form-container">
+          <h2 class="section-title">Let's Talk</h2>
+          <form class="glass-form" onsubmit="event.preventDefault();">
+            <div class="input-group">
+              <input type="text" id="name" required placeholder=" " />
+              <label for="name">Your Name</label>
+            </div>
+            <div class="input-group">
+              <input type="email" id="email" required placeholder=" " />
+              <label for="email">Your Email</label>
+            </div>
+            <div class="input-group">
+              <textarea id="message" required placeholder=" " rows="4"></textarea>
+              <label for="message">Your Message</label>
+            </div>
+            <button type="submit" class="magnetic btn-submit">
+              <span>Send Message</span>
+              <div class="btn-glow"></div>
+            </button>
+          </form>
+          
+
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <footer class="footer">
+        <div class="footer-socials">
+          <a href="mailto:priyanshumahobia22@gmail.com" id="footer-copy-email" class="footer-icon tooltip-target" data-tooltip="Copy Email">Email</a>
+          <a href="https://github.com/priyanshu-codex" target="_blank" rel="noopener noreferrer" class="footer-icon">GitHub</a>
+          <a href="https://www.linkedin.com/in/priyanshu-mahobia-b71b85309/" target="_blank" rel="noopener noreferrer" class="footer-icon">LinkedIn</a>
+          <a href="https://x.com/PriyanshuM30952" target="_blank" rel="noopener noreferrer" class="footer-icon">Twitter</a>
+        </div>
+        <p>&copy; 2026 Priyanshu Mahobia. All rights reserved.</p>
+      </footer>
+
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <!-- GSAP & ScrollTrigger -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+  
+  <!-- Lenis for Smooth Scrolling -->
+  <script src="https://unpkg.com/lenis@1.0.45/dist/lenis.min.js"></script>
+  
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+  
+  <!-- Custom Application Scripts -->
+  <script src="webgl.js"></script>
+  <script src="tech-webgl.js"></script>
+  <script src="main.js"></script>
+
+  <!-- ── EmailJS Integration ── -->
+  <script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+  <script>
+    (function () {
+      var EMAILJS_PUBLIC_KEY = "dB2NGprU5Wh8ur5GE";
+      var EMAILJS_SERVICE_ID = "default";
+      var EMAILJS_ADMIN_TEMPLATE_ID = "template_dye219y";
+      var EMAILJS_AUTOREPLY_TEMPLATE_ID = "template_nx0uu2c";
+
+      // 1. Initialize EmailJS safely if SDK loaded
+      var isEmailJSReady = false;
+      if (typeof emailjs !== "undefined" && typeof emailjs.init === "function") {
+        try {
+          emailjs.init(EMAILJS_PUBLIC_KEY);
+          isEmailJSReady = true;
+        } catch (initErr) {
+          console.error("EmailJS initialization error:", initErr);
+        }
+      }
+
+      // 2. Detect the existing contact form
+      var form = document.querySelector("#contact form") || document.querySelector("form.glass-form") || document.querySelector("form");
+      if (!form) return;
+
+      // 3. Toast helper (no alert, no layout change)
+      function showToast(msg, isError) {
+        var toast = document.createElement("div");
+        toast.setAttribute("role", isError ? "alert" : "status");
+        toast.setAttribute("aria-live", "polite");
+        toast.textContent = msg;
+        Object.assign(toast.style, {
+          position: "fixed",
+          bottom: "2rem",
+          right: "2rem",
+          maxWidth: "min(90vw, 400px)",
+          padding: "1rem 1.6rem",
+          borderRadius: "12px",
+          background: isError ? "#ff4d4d" : "#00c896",
+          color: "#fff",
+          fontFamily: "inherit",
+          fontSize: "0.95rem",
+          fontWeight: "600",
+          boxShadow: "0 8px 32px rgba(0,0,0,0.35)",
+          zIndex: "99999",
+          opacity: "0",
+          transition: "opacity 0.3s ease",
+          pointerEvents: "none",
+        });
+        document.body.appendChild(toast);
+        requestAnimationFrame(function () { toast.style.opacity = "1"; });
+        setTimeout(function () {
+          toast.style.opacity = "0";
+          setTimeout(function () { toast.remove(); }, 400);
+        }, 4000);
+      }
+
+      var isSubmitting = false;
+
+      // 4. Submit event listener — does NOT modify the form design
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (isSubmitting) return;
+
+        // Extract values — supports both name="" and id="" attributes
+        var nameEl    = form.querySelector('[name="name"]')    || form.querySelector('#name');
+        var emailEl   = form.querySelector('[name="email"]')   || form.querySelector('#email');
+        var messageEl = form.querySelector('[name="message"]') || form.querySelector('#message');
+
+        var data = {
+          name:    nameEl    ? nameEl.value.trim()    : "",
+          email:   emailEl   ? emailEl.value.trim()   : "",
+          message: messageEl ? messageEl.value.trim() : "",
+        };
+
+        // Validation (rejects empty and whitespace-only values + basic email format)
+        if (!data.name) {
+          showToast("Please enter your name.", true);
+          if (nameEl) nameEl.focus();
+          return;
+        }
+        var emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!data.email || !emailPattern.test(data.email)) {
+          showToast("Please enter a valid email address.", true);
+          if (emailEl) emailEl.focus();
+          return;
+        }
+        if (!data.message) {
+          showToast("Please enter your message.", true);
+          if (messageEl) messageEl.focus();
+          return;
+        }
+
+        // Guard unavailable EmailJS service / SDK
+        if (typeof emailjs === "undefined" || typeof emailjs.send !== "function") {
+          showToast("❌ Email service is temporarily unavailable. Please try again later.", true);
+          return;
+        }
+        if (!isEmailJSReady) {
+          try {
+            emailjs.init(EMAILJS_PUBLIC_KEY);
+            isEmailJSReady = true;
+          } catch (retryErr) {
+            console.error("EmailJS re-init error:", retryErr);
+            showToast("❌ Email service is temporarily unavailable. Please try again later.", true);
+            return;
+          }
+        }
+
+        var submitBtn = form.querySelector('[type="submit"]');
+        var btnTextEl = submitBtn ? submitBtn.querySelector("span") : null;
+        var originalBtnText = btnTextEl ? btnTextEl.textContent : (submitBtn ? submitBtn.textContent : "");
+
+        isSubmitting = true;
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.setAttribute("aria-busy", "true");
+        }
+        if (btnTextEl) {
+          btnTextEl.textContent = "Sending...";
+        } else if (submitBtn) {
+          submitBtn.textContent = "Sending...";
+        }
+
+        // 5. Send admin notification first, then visitor auto-reply.
+        // This prevents duplicate admin emails if the auto-reply fails after delivery.
+        emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_ADMIN_TEMPLATE_ID, data)
+          .then(function () {
+            return emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_AUTOREPLY_TEMPLATE_ID, data)
+              .then(function () {
+                showToast("✅ Message sent! I'll get back to you soon.", false);
+                form.reset();
+              })
+              .catch(function (autoReplyErr) {
+                console.warn("EmailJS auto-reply error:", autoReplyErr);
+                showToast("✅ Message received! (Auto-reply could not be sent right now.)", false);
+                form.reset();
+              });
+          })
+          .catch(function (adminErr) {
+            console.error("EmailJS error:", adminErr);
+            showToast("❌ Oops! Something went wrong. Please try again.", true);
+          })
+          .finally(function () {
+            isSubmitting = false;
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.removeAttribute("aria-busy");
+            }
+            if (btnTextEl) {
+              btnTextEl.textContent = originalBtnText;
+            } else if (submitBtn) {
+              submitBtn.textContent = originalBtnText;
+            }
+          });
+      });
+    })();
+  </script>
+  <!-- ── End EmailJS Integration ── -->
+</body>
+</html>
