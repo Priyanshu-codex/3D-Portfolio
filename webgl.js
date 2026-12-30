@@ -19,8 +19,23 @@ if (container && typeof THREE !== 'undefined') {
     camera.position.z = 100;
     camera.position.y = 20;
 
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Render at a device-aware pixel budget; CSS dimensions and all effects stay intact.
+    const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    const pixelBudget = coarsePointer ? 700000 : 1800000;
+    let quality = 1;
+    let viewportWidth = Math.max(1, window.innerWidth);
+    let viewportHeight = Math.max(1, window.innerHeight);
+    let renderRatio = 1;
+    function resizeRenderer() {
+      viewportWidth = Math.max(1, window.innerWidth);
+      viewportHeight = Math.max(1, window.innerHeight);
+      const ceiling = Math.min(window.devicePixelRatio || 1, 2,
+        Math.sqrt(pixelBudget / (viewportWidth * viewportHeight)));
+      renderRatio = Math.max(0.35, ceiling * quality);
+      renderer.setPixelRatio(renderRatio);
+      renderer.setSize(viewportWidth, viewportHeight);
+    }
+    resizeRenderer();
     renderer.autoClear = false;
     container.appendChild(renderer.domElement);
 
@@ -36,13 +51,19 @@ if (container && typeof THREE !== 'undefined') {
 
     const waterUniforms = {
       u_time: { value: 0 },
+      u_pixelRatio: { value: renderRatio },
       u_resolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
       u_ripples: { value: rippleUniforms },
       u_pointer: { value: new THREE.Vector2(0.5, 0.5) },
       u_pointerVel: { value: new THREE.Vector2(0, 0) }
     };
 
+    // One height evaluation per fragment when hardware derivatives are available.
+    // Legacy contexts retain the original finite-difference path.
+    const useDerivatives = renderer.capabilities.isWebGL2 ||
+      renderer.extensions.has('OES_standard_derivatives');
     const waterMaterial = new THREE.ShaderMaterial({
+      extensions: { derivatives: useDerivatives },
       uniforms: waterUniforms,
       depthWrite: false,
       depthTest: false,
@@ -57,6 +78,7 @@ if (container && typeof THREE !== 'undefined') {
       fragmentShader: `
         precision highp float;
         uniform float u_time;
+        uniform float u_pixelRatio;
         uniform vec2 u_resolution;
         uniform vec4 u_ripples[${MAX_RIPPLES}];
         uniform vec2 u_pointer;
@@ -113,10 +135,16 @@ if (container && typeof THREE !== 'undefined') {
 
           // Finite-difference surface normal for crisp refraction & silver specular highlights
           float hC = waterHeight(vUv, aspect);
+          ${useDerivatives ? `
+          // Screen-space derivatives already share work across adjacent fragments.
+          // Scale to the original 1.5 CSS-pixel normal sample distance.
+          vec2 slope = -vec2(dFdx(hC), dFdy(hC)) * (1.5 * u_pixelRatio);
+          ` : `
           float hR = waterHeight(vUv + vec2(eps.x, 0.0), aspect);
           float hU = waterHeight(vUv + vec2(0.0, eps.y), aspect);
-
-          vec3 normal = normalize(vec3((hC - hR) * 38.0, (hC - hU) * 38.0, 1.0));
+          vec2 slope = vec2(hC - hR, hC - hU);
+          `}
+          vec3 normal = normalize(vec3(slope * 38.0, 1.0));
 
           // Subtle refracted studio light directions (clear water over bright white floor)
           vec3 light1 = normalize(vec3(-0.45, 0.65, 1.0));
@@ -190,9 +218,10 @@ if (container && typeof THREE !== 'undefined') {
       lastPtrY = ny;
     };
 
+    let pendingPointer = null;
     if (!prefersReducedMotion) {
       window.addEventListener('pointermove', (e) => {
-        handlePointerMove(e.clientX, e.clientY, e.pointerType === 'touch');
+        pendingPointer = [e.clientX, e.clientY, e.pointerType === 'touch'];
       }, { passive: true });
 
       window.addEventListener('pointerdown', (e) => {
@@ -201,10 +230,23 @@ if (container && typeof THREE !== 'undefined') {
         addRipple(nx, ny, 1.35);
       }, { passive: true });
 
-      window.addEventListener('touchmove', (e) => {
-        const t = e.touches[0];
-        if (t) handlePointerMove(t.clientX, t.clientY, true);
-      }, { passive: true });
+      // Pointer Events already include touch; avoid processing the same gesture twice.
+      if (!('PointerEvent' in window)) {
+        window.addEventListener('touchmove', (e) => {
+          const t = e.touches[0];
+          if (t) pendingPointer = [t.clientX, t.clientY, true];
+        }, { passive: true });
+        window.addEventListener('touchstart', (e) => {
+          const t = e.changedTouches[0];
+          if (t) addRipple(t.clientX / viewportWidth, 1 - t.clientY / viewportHeight, 1.35);
+        }, { passive: true });
+        window.addEventListener('mousemove', (e) => {
+          pendingPointer = [e.clientX, e.clientY, false];
+        }, { passive: true });
+        window.addEventListener('mousedown', (e) => {
+          addRipple(e.clientX / viewportWidth, 1 - e.clientY / viewportHeight, 1.35);
+        }, { passive: true });
+      }
     }
 
     // Geometry & Material
@@ -235,8 +277,19 @@ if (container && typeof THREE !== 'undefined') {
     scene.add(pointLight);
 
     // Animation / Vertex Displacement Logic
-    const clock = new THREE.Clock();
-    const positionAttribute = geometry.attributes.position;
+    // Offload the exact original terrain wave formula to the vertex shader.
+    // No per-frame geometry upload or CPU trigonometry for thousands of vertices.
+    const terrainTime = { value: 0 };
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTerrainTime = terrainTime;
+      shader.vertexShader = 'uniform float uTerrainTime;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        transformed.z += sin(position.x * 0.05 + uTerrainTime * 0.5) * 5.0
+          + cos(position.y * 0.05 + uTerrainTime * 0.3) * 5.0
+          + sin((position.x + position.y) * 0.02 + uTerrainTime * 0.8) * 3.0;
+      `);
+    };
 
     // Interacting with scroll
     let scrollY = window.scrollY;
@@ -245,31 +298,27 @@ if (container && typeof THREE !== 'undefined') {
     }, { passive: true });
 
     let rafId = null;
+    let lastFrame = null;
+    let elapsed = 0;
+    let sampleMs = 0;
+    let sampleCount = 0;
+    let stableWindows = 0;
+    let resizePending = false;
 
-    function renderFrame(elapsedTime) {
-      // Animate vertices (Liquid Wave Effect)
-      for (let i = 0; i < positionAttribute.count; i++) {
-        const x = positionAttribute.getX(i);
-        const y = positionAttribute.getY(i);
-
-        // Create a complex wave using sine and cosine functions
-        const z =
-          Math.sin(x * 0.05 + elapsedTime * 0.5) * 5 +
-          Math.cos(y * 0.05 + elapsedTime * 0.3) * 5 +
-          Math.sin((x + y) * 0.02 + elapsedTime * 0.8) * 3;
-
-        positionAttribute.setZ(i, z);
+    function renderFrame(elapsedTime, dt = 1 / 60) {
+      terrainTime.value = elapsedTime;
+      waterUniforms.u_time.value = elapsedTime;
+      if (pendingPointer) {
+        handlePointerMove(...pendingPointer);
+        pendingPointer = null;
       }
-
-      positionAttribute.needsUpdate = true;
 
       // React to scroll: slightly move the plane and rotate based on scroll
       plane.position.y = -20 + scrollY * 0.01;
       camera.position.z = 100 - scrollY * 0.01;
 
       // Update liquid water uniform clock & damp pointer wake smoothly
-      waterUniforms.u_time.value = elapsedTime;
-      waterUniforms.u_pointerVel.value.multiplyScalar(0.92);
+      waterUniforms.u_pointerVel.value.multiplyScalar(Math.pow(0.92, dt * 60));
 
       // Rotate slowly over time
       plane.rotation.z = elapsedTime * 0.05;
@@ -281,40 +330,81 @@ if (container && typeof THREE !== 'undefined') {
       renderer.render(scene, camera);
     }
 
-    // Render Loop
-    function animate() {
-      if (document.hidden) {
-        rafId = null;
-        return;
-      }
-      rafId = requestAnimationFrame(animate);
-      renderFrame(clock.getElapsedTime());
+    function syncSize() {
+      resizeRenderer();
+      camera.aspect = viewportWidth / viewportHeight;
+      camera.updateProjectionMatrix();
+      waterUniforms.u_resolution.value.set(viewportWidth, viewportHeight);
+      waterUniforms.u_pixelRatio.value = renderRatio;
     }
 
-    if (prefersReducedMotion) {
-      renderFrame(0);
-    } else {
-      animate();
+    // Hysteresis: reduce pixel workload when frames are consistently late,
+    // recover detail gradually when there is sustained headroom.
+    function adaptQuality(dtMs) {
+      sampleMs += dtMs;
+      sampleCount++;
+      if (sampleMs < 1400) return;
+      const avg = sampleMs / sampleCount;
+      const before = quality;
+      if (avg > 22) {
+        quality = Math.max(0.5, quality * 0.85);
+        stableWindows = 0;
+      } else if (avg < 17.8) {
+        if (++stableWindows >= 4) {
+          quality = Math.min(1, quality + 0.08);
+          stableWindows = 0;
+        }
+      } else stableWindows = 0;
+      sampleMs = 0;
+      sampleCount = 0;
+      if (quality !== before) syncSize();
     }
+
+    function animate(timestamp) {
+      rafId = null;
+      if (document.hidden) return;
+      const rawDelta = lastFrame === null ? 1000 / 60 : timestamp - lastFrame;
+      lastFrame = timestamp;
+      const dt = Math.min(50, Math.max(0, rawDelta)) / 1000;
+      elapsed += dt;
+      if (resizePending) {
+        resizePending = false;
+        syncSize();
+      }
+      if (rawDelta < 250) adaptQuality(rawDelta);
+      renderFrame(elapsed, dt);
+      rafId = requestAnimationFrame(animate);
+    }
+
+    function startLoop() {
+      if (!prefersReducedMotion && !document.hidden && rafId === null) {
+        lastFrame = null;
+        rafId = requestAnimationFrame(animate);
+      }
+    }
+
+    if (prefersReducedMotion) renderFrame(0);
+    else startLoop();
 
     document.addEventListener('visibilitychange', () => {
-      if (prefersReducedMotion) return;
-      if (document.hidden && rafId) {
-        cancelAnimationFrame(rafId);
+      if (document.hidden) {
+        if (rafId !== null) cancelAnimationFrame(rafId);
         rafId = null;
-      } else if (!document.hidden && !rafId) {
-        animate();
-      }
+        lastFrame = null;
+        pendingPointer = null;
+        waterUniforms.u_pointerVel.value.set(0, 0);
+        sampleMs = sampleCount = stableWindows = 0;
+      } else startLoop();
     });
 
-    // Handle Resize
+    // Coalesce resize bursts into the animation loop rather than reallocating twice.
     window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      waterUniforms.u_resolution.value.set(window.innerWidth, window.innerHeight);
-      if (prefersReducedMotion) renderFrame(0);
-    });
+      resizePending = true;
+      if (prefersReducedMotion) {
+        resizePending = false;
+        syncSize();
+        renderFrame(0);
+      }
+    }, { passive: true });
   }
 }

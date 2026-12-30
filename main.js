@@ -1,6 +1,28 @@
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hasFinePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
+// Coalesce high-frequency input into a single visual update per display frame.
+function frameLatest(callback) {
+  let frame = null;
+  let latest;
+  const run = (...args) => {
+    latest = args;
+    if (frame !== null) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      const next = latest;
+      latest = undefined;
+      callback(...next);
+    });
+  };
+  run.cancel = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    latest = undefined;
+  };
+  return run;
+}
+
 // Initialize Lenis Smooth Scrolling (guarded if CDN failed or throws)
 let lenis = null;
 if (typeof Lenis !== 'undefined' && !prefersReducedMotion) {
@@ -111,43 +133,52 @@ if (hasFinePointer && cursorDot && cursorOutline) {
   let cursorStarted = false;
   let cursorRafId = null;
 
-  // Smoothly move outline using requestAnimationFrame
-  function animateCursor() {
-    const distX = mouseX - outlineX;
-    const distY = mouseY - outlineY;
+  // Move composited transforms instead of layout-affecting left/top properties.
+  // Stop requesting frames once the outline catches up; restart on input.
+  let lastCursorFrame = null;
+  function animateCursor(timestamp) {
+    cursorRafId = null;
+    if (document.hidden) return;
+    const dt = lastCursorFrame === null ? 1000 / 60 : Math.min(50, timestamp - lastCursorFrame);
+    lastCursorFrame = timestamp;
+    const alpha = 1 - Math.pow(0.85, dt / (1000 / 60));
+    outlineX += (mouseX - outlineX) * alpha;
+    outlineY += (mouseY - outlineY) * alpha;
 
-    outlineX = outlineX + distX * 0.15;
-    outlineY = outlineY + distY * 0.15;
+    const settled = Math.hypot(mouseX - outlineX, mouseY - outlineY) < 0.1;
+    if (settled) {
+      outlineX = mouseX;
+      outlineY = mouseY;
+      lastCursorFrame = null;
+    }
 
-    cursorOutline.style.left = `${outlineX}px`;
-    cursorOutline.style.top = `${outlineY}px`;
-
-    cursorRafId = requestAnimationFrame(animateCursor);
+    cursorOutline.style.transform = `translate3d(${outlineX}px, ${outlineY}px, 0) translate(-50%, -50%)`;
+    cursorDot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
+    if (!settled) cursorRafId = requestAnimationFrame(animateCursor);
   }
 
   window.addEventListener('mousemove', (e) => {
     mouseX = e.clientX;
     mouseY = e.clientY;
-
     if (!cursorStarted) {
       cursorStarted = true;
       outlineX = mouseX;
       outlineY = mouseY;
       document.body.classList.add('cursor-active');
-      if (!cursorRafId) animateCursor();
     }
-
-    // Directly move dot
-    cursorDot.style.left = `${mouseX}px`;
-    cursorDot.style.top = `${mouseY}px`;
-  });
+    if (cursorRafId === null && !document.hidden) {
+      lastCursorFrame = null;
+      cursorRafId = requestAnimationFrame(animateCursor);
+    }
+  }, { passive: true });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && cursorRafId) {
-      cancelAnimationFrame(cursorRafId);
+    if (document.hidden) {
+      if (cursorRafId !== null) cancelAnimationFrame(cursorRafId);
       cursorRafId = null;
-    } else if (!document.hidden && cursorStarted && !cursorRafId) {
-      animateCursor();
+      lastCursorFrame = null;
+    } else if (cursorStarted && cursorRafId === null) {
+      cursorRafId = requestAnimationFrame(animateCursor);
     }
   });
 }
@@ -155,7 +186,7 @@ if (hasFinePointer && cursorDot && cursorOutline) {
 // Magnetic Elements Logic
 const magneticElements = hasFinePointer && hasGSAP ? document.querySelectorAll('.magnetic') : [];
 magneticElements.forEach((el) => {
-  el.addEventListener('mousemove', (e) => {
+  const move = frameLatest((e) => {
     const rect = el.getBoundingClientRect();
     const x = e.clientX - rect.left - rect.width / 2;
     const y = e.clientY - rect.top - rect.height / 2;
@@ -164,19 +195,23 @@ magneticElements.forEach((el) => {
       x: x * 0.4,
       y: y * 0.4,
       duration: 0.5,
-      ease: "power2.out"
+      ease: "power2.out",
+      overwrite: "auto"
     });
-    
+
     // Add hover state to cursor
     document.body.classList.add('cursor-hover');
   });
   
+  el.addEventListener('mousemove', move, { passive: true });
   el.addEventListener('mouseleave', () => {
+    move.cancel();
     gsap.to(el, {
       x: 0,
       y: 0,
       duration: 0.5,
-      ease: "power2.out"
+      ease: "power2.out",
+      overwrite: "auto"
     });
     
     // Remove hover state from cursor
@@ -420,7 +455,9 @@ if (principlesSection && principleCards.length > 0 && !prefersReducedMotion) {
       }
     };
 
+    const queueInteractiveState = frameLatest(applyInteractiveState);
     const resetInteractiveState = () => {
+      queueInteractiveState.cancel();
       inner.classList.remove('is-interacting');
 
       gsap.to(inner, {
@@ -461,7 +498,7 @@ if (principlesSection && principleCards.length > 0 && !prefersReducedMotion) {
 
     // Desktop mouse / pen tilt, magnetic follow, spotlight & parallax
     if (hasFinePointer) {
-      inner.addEventListener('pointermove', (e) => {
+      const tilt = frameLatest((e) => {
         if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
         const rect = inner.getBoundingClientRect();
         const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
@@ -469,18 +506,23 @@ if (principlesSection && principleCards.length > 0 && !prefersReducedMotion) {
         applyInteractiveState(nx, ny, 1.03, 12);
       });
 
-      inner.addEventListener('pointerleave', resetInteractiveState);
+      inner.addEventListener('pointermove', tilt, { passive: true });
+      inner.addEventListener('pointerleave', () => {
+        tilt.cancel();
+        resetInteractiveState();
+      });
     }
 
     // Mobile / touch tap, press, and swipe response without blocking vertical scroll
     let touchStartX = 0;
     let touchStartY = 0;
-    let touchActive = false;
+    let activeTouchId = null;
 
     inner.addEventListener('touchstart', (e) => {
-      const t = e.touches[0];
+      if (activeTouchId !== null) return;
+      const t = e.changedTouches[0];
       if (!t) return;
-      touchActive = true;
+      activeTouchId = t.identifier;
       touchStartX = t.clientX;
       touchStartY = t.clientY;
       const rect = inner.getBoundingClientRect();
@@ -490,8 +532,8 @@ if (principlesSection && principleCards.length > 0 && !prefersReducedMotion) {
     }, { passive: true });
 
     inner.addEventListener('touchmove', (e) => {
-      if (!touchActive) return;
-      const t = e.touches[0];
+      if (activeTouchId === null) return;
+      const t = Array.from(e.touches).find(touch => touch.identifier === activeTouchId);
       if (!t) return;
       const dx = t.clientX - touchStartX;
       const dy = t.clientY - touchStartY;
@@ -499,19 +541,24 @@ if (principlesSection && principleCards.length > 0 && !prefersReducedMotion) {
       if (Math.abs(dx) > Math.abs(dy) * 0.7) {
         const swipeX = Math.max(-0.5, Math.min(0.5, dx / 140));
         const swipeY = Math.max(-0.25, Math.min(0.25, dy / 220));
-        applyInteractiveState(swipeX, swipeY, 1.015, 16);
+        queueInteractiveState(swipeX, swipeY, 1.015, 16);
       }
     }, { passive: true });
 
-    inner.addEventListener('touchend', () => {
-      touchActive = false;
+    const endTouch = (e) => {
+      if (!Array.from(e.changedTouches).some(t => t.identifier === activeTouchId)) return;
+      const remaining = e.targetTouches[0];
+      if (remaining) {
+        activeTouchId = remaining.identifier;
+        touchStartX = remaining.clientX;
+        touchStartY = remaining.clientY;
+        return;
+      }
+      activeTouchId = null;
       resetInteractiveState();
-    }, { passive: true });
-
-    inner.addEventListener('touchcancel', () => {
-      touchActive = false;
-      resetInteractiveState();
-    }, { passive: true });
+    };
+    inner.addEventListener('touchend', endTouch, { passive: true });
+    inner.addEventListener('touchcancel', endTouch, { passive: true });
   });
 }
 
@@ -578,7 +625,7 @@ if (techOrbs.length > 0) {
 
       // 3D Tilt interaction
       if (hasFinePointer) {
-        const onMove = (e) => {
+        const onMove = frameLatest((e) => {
           if (floatAnim) floatAnim.pause();
           document.body.classList.add('cursor-hover');
 
@@ -604,9 +651,10 @@ if (techOrbs.length > 0) {
             ease: "power3.out",
             overwrite: "auto"
           });
-        };
+        });
 
         const onLeave = () => {
+          onMove.cancel();
           document.body.classList.remove('cursor-hover');
 
           gsap.to(orb, {
@@ -626,6 +674,7 @@ if (techOrbs.length > 0) {
         orb.addEventListener('mousemove', onMove);
         orb.addEventListener('mouseleave', onLeave);
         cleanupHandlers.push(() => {
+          onMove.cancel();
           orb.removeEventListener('mousemove', onMove);
           orb.removeEventListener('mouseleave', onLeave);
           if (floatAnim) floatAnim.kill();
@@ -933,7 +982,7 @@ gsap.from('.insane-heading', {
 // Extra magnetic logic for the huge CTA button
 const bigCta = document.querySelector('.cta-big-btn');
 if(bigCta) {
-  bigCta.addEventListener('mousemove', (e) => {
+  const move = frameLatest((e) => {
     const rect = bigCta.getBoundingClientRect();
     const x = e.clientX - rect.left - rect.width / 2;
     const y = e.clientY - rect.top - rect.height / 2;
@@ -942,20 +991,24 @@ if(bigCta) {
       x: x * 0.2,
       y: y * 0.2,
       duration: 0.5,
-      ease: "power2.out"
+      ease: "power2.out",
+      overwrite: "auto"
     });
-    
+
     document.body.classList.add('cursor-hover');
   });
   
+  bigCta.addEventListener('mousemove', move, { passive: true });
   bigCta.addEventListener('mouseleave', () => {
+    move.cancel();
     gsap.to(bigCta, {
       x: 0,
       y: 0,
       duration: 0.5,
-      ease: "power2.out"
+      ease: "power2.out",
+      overwrite: "auto"
     });
-    
+
     document.body.classList.remove('cursor-hover');
   });
 }
@@ -1173,15 +1226,22 @@ setInterval(updateTimeAndDate, 1000);
   }
 
   // Mobile / keyboard tap interaction
-  greeting.addEventListener('click', () => {
-    if (!hasFinePointer) {
-      clearTimeout(tapResetTimer);
-      if (isExpanded) {
-        collapseHello();
-      } else {
-        expandHello();
-        tapResetTimer = setTimeout(collapseHello, 1600);
-      }
+  let lastActivationPointer = '';
+  greeting.addEventListener('pointerdown', (e) => {
+    lastActivationPointer = e.pointerType;
+  });
+  greeting.addEventListener('click', (e) => {
+    // Clicks from keyboard/screen reader have detail 0; touch can coexist
+    // with a fine primary pointer on hybrid devices.
+    const mouseHoverClick = e.detail !== 0 && hasFinePointer &&
+      (e.pointerType || lastActivationPointer) !== 'touch';
+    lastActivationPointer = '';
+    if (mouseHoverClick) return;
+    clearTimeout(tapResetTimer);
+    if (isExpanded) collapseHello();
+    else {
+      expandHello();
+      tapResetTimer = setTimeout(collapseHello, 1600);
     }
   });
 })();
@@ -1237,7 +1297,17 @@ setInterval(updateTimeAndDate, 1000);
         return Array.from(seg.segment(text), (s) => s.segment);
       } catch (_) {}
     }
-    return Array.from(text);
+    // Group combining marks, joiners and Devanagari conjuncts without Segmenter.
+    const clusters = [];
+    let joinNext = false;
+    for (const cp of text) {
+      const mark = /[\u0300-\u036f\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962-\u0963\ufe00-\ufe0f]/.test(cp);
+      if (clusters.length && (mark || joinNext || cp === '\u200d' || cp === '\u200c')) {
+        clusters[clusters.length - 1] += cp;
+      } else clusters.push(cp);
+      joinNext = cp === '\u094d' || cp === '\u200d';
+    }
+    return clusters;
   };
 
   const buildLineSpans = (line, text, lang, startIdx) => {
@@ -1273,7 +1343,13 @@ setInterval(updateTimeAndDate, 1000);
     const lastFirstLetter = firstLetters[firstLetters.length - 1];
     if (speakerBtn && lastFirstLetter) {
       lastFirstLetter.classList.add('hero-letter-anchor');
-      lastFirstLetter.appendChild(speakerBtn);
+      // Hide just the decorative glyph, never the interactive speaker child.
+      const glyph = document.createElement('span');
+      glyph.setAttribute('aria-hidden', 'true');
+      glyph.textContent = lastFirstLetter.textContent;
+      lastFirstLetter.textContent = '';
+      lastFirstLetter.removeAttribute('aria-hidden');
+      lastFirstLetter.append(glyph, speakerBtn);
     }
   }
   let surnameLetters = [];
@@ -1356,8 +1432,9 @@ setInterval(updateTimeAndDate, 1000);
   }
 
   function getLetterIndexAtPoint(clientX, clientY) {
-    const el = document.elementFromPoint(clientX, clientY);
-    if (el && el.classList && el.classList.contains('hero-letter')) {
+    const hit = document.elementFromPoint(clientX, clientY);
+    const el = hit && !hit.closest('button') ? hit.closest('.hero-letter') : null;
+    if (el) {
       return parseInt(el.dataset.letterIndex, 10);
     }
     return -1;
@@ -1427,14 +1504,18 @@ setInterval(updateTimeAndDate, 1000);
     scheduleNext();
   }
 
-  heroTitle.addEventListener('pointermove', (e) => {
+  const heroMove = frameLatest((e) => {
     if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
       const idx = getLetterIndexAtPoint(e.clientX, e.clientY);
       if (idx >= 0) applyLetterWave(idx);
     }
   });
 
-  heroTitle.addEventListener('pointerleave', resetAllLetters);
+  heroTitle.addEventListener('pointermove', heroMove, { passive: true });
+  heroTitle.addEventListener('pointerleave', () => {
+    heroMove.cancel();
+    resetAllLetters();
+  });
 
   // Touch support: drag or tap across letters
   heroTitle.addEventListener('touchstart', (e) => {
@@ -1444,7 +1525,7 @@ setInterval(updateTimeAndDate, 1000);
     if (idx >= 0) applyLetterWave(idx);
   }, { passive: true });
 
-  heroTitle.addEventListener('touchmove', (e) => {
+  const heroTouchMove = frameLatest((e) => {
     const touch = e.touches[0];
     if (!touch) return;
     const idx = getLetterIndexAtPoint(touch.clientX, touch.clientY);
@@ -1453,13 +1534,19 @@ setInterval(updateTimeAndDate, 1000);
     } else {
       resetAllLetters();
     }
-  }, { passive: true });
+  });
+  heroTitle.addEventListener('touchmove', heroTouchMove, { passive: true });
 
-  heroTitle.addEventListener('touchend', () => {
+  heroTitle.addEventListener('touchend', (e) => {
+    if (e.targetTouches.length) return;
+    heroTouchMove.cancel();
     setTimeout(resetAllLetters, 260);
   }, { passive: true });
 
-  heroTitle.addEventListener('touchcancel', resetAllLetters, { passive: true });
+  heroTitle.addEventListener('touchcancel', () => {
+    heroTouchMove.cancel();
+    resetAllLetters();
+  }, { passive: true });
 })();
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1594,8 +1681,23 @@ if (soundToggle) {
   let targetDir = 1;
   let reverseCall = null;
 
-  gsap.set(row1, { xPercent: pos1 });
-  gsap.set(row2, { xPercent: pos2 });
+  const setRow1 = gsap.quickSetter(row1, 'xPercent');
+  const setRow2 = gsap.quickSetter(row2, 'xPercent');
+  setRow1(pos1);
+  setRow2(pos2);
+
+  // Keep the same continuous marquee phase, but avoid style writes offscreen.
+  let marqueeVisible = true;
+  if (typeof IntersectionObserver !== 'undefined') {
+    const marqueeObserver = new IntersectionObserver(([entry]) => {
+      marqueeVisible = entry.isIntersecting;
+      if (marqueeVisible) {
+        setRow1(pos1);
+        setRow2(pos2);
+      }
+    }, { rootMargin: '200px 0px' });
+    marqueeObserver.observe(row1.closest('.closing-marquee') || row1);
+  }
 
   const scheduleReverse = () => {
     if (reverseCall) reverseCall.kill();
@@ -1618,8 +1720,10 @@ if (soundToggle) {
     pos1 = wrapHalf(pos1 - step);
     pos2 = wrapHalf(pos2 + step);
 
-    gsap.set(row1, { xPercent: pos1 });
-    gsap.set(row2, { xPercent: pos2 });
+    if (marqueeVisible) {
+      setRow1(pos1);
+      setRow2(pos2);
+    }
   });
 
   scheduleReverse();

@@ -20,9 +20,13 @@ if (techContainer && typeof THREE !== 'undefined') {
     // Make it responsive to its container, not the full window
     const width = Math.max(1, techContainer.clientWidth);
     const height = Math.max(1, techContainer.clientHeight);
-    const pixelRatio = Math.min(window.devicePixelRatio, 2);
-    techRenderer.setSize(width, height);
+    const pixelBudget = window.matchMedia('(pointer: coarse)').matches ? 350000 : 800000;
+    let quality = 1;
+    const chooseRatio = (w, h) => Math.max(0.35, Math.min(window.devicePixelRatio || 1, 2,
+      Math.sqrt(pixelBudget / (w * h))) * quality);
+    const pixelRatio = chooseRatio(width, height);
     techRenderer.setPixelRatio(pixelRatio);
+    techRenderer.setSize(width, height);
     techContainer.appendChild(techRenderer.domElement);
 
     // Uniform variables for our shader
@@ -110,29 +114,71 @@ if (techContainer && typeof THREE !== 'undefined') {
     let techMouseY = 0;
 
     // Track absolute mouse pos formatted to WebGL space tracking
-    window.addEventListener('mousemove', (e) => {
+    window.addEventListener('pointermove', (e) => {
       techMouseX = e.clientX / window.innerWidth;
       techMouseY = 1.0 - (e.clientY / window.innerHeight);
-      uniforms.u_mouse.value.x += (techMouseX - uniforms.u_mouse.value.x) * 0.1;
-      uniforms.u_mouse.value.y += (techMouseY - uniforms.u_mouse.value.y) * 0.1;
+      // Interpolate once per rendered frame, not once per input event.
     }, { passive: true });
 
-    let isVisible = true;
+    let isVisible = typeof IntersectionObserver === 'undefined';
     let techRafId = null;
+    let lastFrame = null;
+    let sampleTime = 0;
+    let sampleCount = 0;
+    let steady = 0;
+    let pendingResize = false;
 
-    function techAnimate() {
-      if (document.hidden || !isVisible) {
-        techRafId = null;
-        return;
+    function syncSize() {
+      const w = Math.max(1, techContainer.clientWidth);
+      const h = Math.max(1, techContainer.clientHeight);
+      const ratio = chooseRatio(w, h);
+      techRenderer.setPixelRatio(ratio);
+      techRenderer.setSize(w, h);
+      techRenderer.getDrawingBufferSize(uniforms.u_resolution.value);
+    }
+
+    function techAnimate(timestamp) {
+      techRafId = null;
+      if (document.hidden || !isVisible) return;
+      const raw = lastFrame === null ? 1000 / 60 : timestamp - lastFrame;
+      lastFrame = timestamp;
+      const dt = Math.min(50, raw) / 1000;
+      if (raw < 250) {
+        sampleTime += raw;
+        sampleCount++;
+        if (sampleTime >= 1500) {
+          const avg = sampleTime / sampleCount;
+          const before = quality;
+          if (avg > 22) {
+            quality = Math.max(0.5, quality * 0.85);
+            steady = 0;
+          } else if (avg < 17.8) {
+            if (++steady >= 4) {
+              quality = Math.min(1, quality + 0.08);
+              steady = 0;
+            }
+          } else steady = 0;
+          sampleTime = sampleCount = 0;
+          if (before !== quality) pendingResize = true;
+        }
       }
-      techRafId = requestAnimationFrame(techAnimate);
-      uniforms.u_time.value += 0.01;
+      if (pendingResize) {
+        pendingResize = false;
+        syncSize();
+      }
+      const alpha = 1 - Math.pow(0.9, dt * 60);
+      uniforms.u_mouse.value.x += (techMouseX - uniforms.u_mouse.value.x) * alpha;
+      uniforms.u_mouse.value.y += (techMouseY - uniforms.u_mouse.value.y) * alpha;
+      uniforms.u_time.value += dt * 0.6;
       techRenderer.render(techScene, techCamera);
+      techRafId = requestAnimationFrame(techAnimate);
     }
 
     function startTechLoop() {
       if (!prefersReducedMotion && !document.hidden && isVisible && !techRafId) {
-        techAnimate();
+        lastFrame = null;
+        sampleTime = sampleCount = steady = 0;
+        techRafId = requestAnimationFrame(techAnimate);
       }
     }
 
@@ -149,6 +195,7 @@ if (techContainer && typeof THREE !== 'undefined') {
       techObserver.observe(techContainer);
     }
 
+    techRenderer.getDrawingBufferSize(uniforms.u_resolution.value);
     if (prefersReducedMotion) {
       techRenderer.render(techScene, techCamera);
     } else {
@@ -164,16 +211,18 @@ if (techContainer && typeof THREE !== 'undefined') {
       }
     });
 
-    window.addEventListener('resize', () => {
-      const newWidth = techContainer.clientWidth;
-      const newHeight = techContainer.clientHeight;
-      if (newWidth <= 0 || newHeight <= 0) return;
-      const currentPixelRatio = Math.min(window.devicePixelRatio, 2);
-      techRenderer.setSize(newWidth, newHeight);
-      techRenderer.setPixelRatio(currentPixelRatio);
-      uniforms.u_resolution.value.x = newWidth * currentPixelRatio;
-      uniforms.u_resolution.value.y = newHeight * currentPixelRatio;
-      if (prefersReducedMotion) techRenderer.render(techScene, techCamera);
-    });
+    const requestResize = () => {
+      pendingResize = true;
+      if (prefersReducedMotion) {
+        pendingResize = false;
+        syncSize();
+        techRenderer.render(techScene, techCamera);
+      }
+    };
+    window.addEventListener('resize', requestResize, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      const resizeObserver = new ResizeObserver(requestResize);
+      resizeObserver.observe(techContainer);
+    }
   }
 }
