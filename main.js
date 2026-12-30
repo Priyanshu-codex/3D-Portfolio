@@ -1,8 +1,10 @@
 /**
  * Portfolio Main Interaction & Animation Controller
- * Preserves every existing feature, animation, and interaction while integrating
- * with window.PortfolioPerf for adaptive quality, off-screen pausing, zero idle RAFs,
- * and smooth native/Lenis scrolling across low-end mobile to high-end desktop.
+ * Merges the adaptive PortfolioPerf system (off-screen pausing, minute-aligned clock,
+ * cached layout metrics, ScrollTrigger ignoreMobileResize, safe Hello! clamping) with
+ * origin/main's PR #2 refinements (frameLatest input coalescing, frame-rate-independent
+ * cursor smoothing, multi-touch identifier tracking, Devanagari grapheme fallback,
+ * hybrid pointer/keyboard Hello! activation, and continuous marquee phase tracking).
  */
 (function () {
   'use strict';
@@ -12,6 +14,28 @@
     ? perf.getSettings().prefersReducedMotion
     : window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var hasFinePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  // Coalesce high-frequency input into a single visual update per display frame.
+  function frameLatest(callback) {
+    var frame = null;
+    var latest;
+    var run = function () {
+      latest = arguments;
+      if (frame !== null) return;
+      frame = requestAnimationFrame(function () {
+        frame = null;
+        var next = latest;
+        latest = undefined;
+        callback.apply(null, next);
+      });
+    };
+    run.cancel = function () {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      latest = undefined;
+    };
+    return run;
+  }
 
   function getPerfSettings() {
     if (perf) return perf.getSettings();
@@ -42,8 +66,7 @@
     return obs;
   }
 
-  // Initialize Lenis Smooth Scrolling (desktop/fine-pointer + non-reduced-motion only;
-  // native mobile touch scrolling stays 100% unobstructed and responsive)
+  // Initialize Lenis Smooth Scrolling (guarded if CDN failed or throws)
   var lenis = null;
   if (typeof Lenis !== 'undefined' && !prefersReducedMotion) {
     try {
@@ -108,7 +131,6 @@
     }
     window.addEventListener('resize', function () {
       var w = window.innerWidth;
-      // Ignore pure height-only URL bar resizes on touch devices
       if (!hasFinePointer && w === lastViewportWidth) return;
       lastViewportWidth = w;
       clearTimeout(resizeRefreshTimer);
@@ -163,7 +185,7 @@
     });
   });
 
-  // ── Custom Cursor Logic (fine-pointer devices only, auto-sleeps when idle) ──
+  // ── Custom Cursor Logic (frame-rate-independent smoothing, sleeps when settled) ──
   var cursorDot = document.querySelector('.cursor-dot');
   var cursorOutline = document.querySelector('.cursor-outline');
   if (hasFinePointer && cursorDot && cursorOutline) {
@@ -173,80 +195,87 @@
     var outlineY = 0;
     var cursorStarted = false;
     var cursorRafId = null;
+    var lastCursorFrame = null;
 
-    var animateCursor = function () {
-      if (document.hidden) {
-        cursorRafId = null;
-        return;
-      }
-      var distX = mouseX - outlineX;
-      var distY = mouseY - outlineY;
+    var animateCursor = function (timestamp) {
+      cursorRafId = null;
+      if (document.hidden) return;
 
-      if (Math.abs(distX) < 0.12 && Math.abs(distY) < 0.12) {
+      var settled;
+      if (!getPerfSettings().allowCursorSmoothing) {
         outlineX = mouseX;
         outlineY = mouseY;
-        cursorOutline.style.transform = 'translate3d(' + outlineX + 'px, ' + outlineY + 'px, 0) translate(-50%, -50%)';
-        cursorRafId = null; // Sleep until next mousemove -> 0% idle CPU
-        return;
+        lastCursorFrame = null;
+        settled = true;
+      } else {
+        var dt = lastCursorFrame === null ? 1000 / 60 : Math.min(50, timestamp - lastCursorFrame);
+        lastCursorFrame = timestamp;
+        var alpha = 1 - Math.pow(0.85, dt / (1000 / 60));
+        outlineX += (mouseX - outlineX) * alpha;
+        outlineY += (mouseY - outlineY) * alpha;
+
+        settled = Math.hypot(mouseX - outlineX, mouseY - outlineY) < 0.1;
+        if (settled) {
+          outlineX = mouseX;
+          outlineY = mouseY;
+          lastCursorFrame = null;
+        }
       }
 
-      outlineX += distX * 0.16;
-      outlineY += distY * 0.16;
       cursorOutline.style.transform = 'translate3d(' + outlineX + 'px, ' + outlineY + 'px, 0) translate(-50%, -50%)';
-      cursorRafId = requestAnimationFrame(animateCursor);
+      cursorDot.style.transform = 'translate3d(' + mouseX + 'px, ' + mouseY + 'px, 0) translate(-50%, -50%)';
+      if (!settled) cursorRafId = requestAnimationFrame(animateCursor);
     };
 
     window.addEventListener('mousemove', function (e) {
       mouseX = e.clientX;
       mouseY = e.clientY;
-
       if (!cursorStarted) {
         cursorStarted = true;
         outlineX = mouseX;
         outlineY = mouseY;
         document.body.classList.add('cursor-active');
       }
-
-      cursorDot.style.transform = 'translate3d(' + mouseX + 'px, ' + mouseY + 'px, 0) translate(-50%, -50%)';
-
-      if (!getPerfSettings().allowCursorSmoothing) {
-        outlineX = mouseX;
-        outlineY = mouseY;
-        cursorOutline.style.transform = 'translate3d(' + outlineX + 'px, ' + outlineY + 'px, 0) translate(-50%, -50%)';
-      } else if (!cursorRafId && !document.hidden) {
+      if (cursorRafId === null && !document.hidden) {
+        lastCursorFrame = null;
         cursorRafId = requestAnimationFrame(animateCursor);
       }
     }, { passive: true });
 
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden && cursorRafId) {
-        cancelAnimationFrame(cursorRafId);
+      if (document.hidden) {
+        if (cursorRafId !== null) cancelAnimationFrame(cursorRafId);
         cursorRafId = null;
+        lastCursorFrame = null;
+      } else if (cursorStarted && cursorRafId === null) {
+        cursorRafId = requestAnimationFrame(animateCursor);
       }
     });
   }
 
-  // ── Magnetic Elements (using gsap.quickTo for zero-GC transforms) ──
+  // ── Magnetic Elements (frameLatest coalescing + gsap.quickTo + overwrite: 'auto') ──
   if (hasFinePointer && hasGSAP) {
     document.querySelectorAll('.magnetic').forEach(function (el) {
       var xTo = gsap.quickTo(el, 'x', { duration: 0.45, ease: 'power2.out' });
       var yTo = gsap.quickTo(el, 'y', { duration: 0.45, ease: 'power2.out' });
       var cachedRect = null;
 
+      var move = frameLatest(function (e) {
+        var rect = cachedRect || el.getBoundingClientRect();
+        xTo((e.clientX - rect.left - rect.width / 2) * 0.4);
+        yTo((e.clientY - rect.top - rect.height / 2) * 0.4);
+        document.body.classList.add('cursor-hover');
+      });
+
       el.addEventListener('mouseenter', function () {
         cachedRect = el.getBoundingClientRect();
         document.body.classList.add('cursor-hover');
       }, { passive: true });
 
-      el.addEventListener('mousemove', function (e) {
-        var rect = cachedRect || el.getBoundingClientRect();
-        var x = e.clientX - rect.left - rect.width / 2;
-        var y = e.clientY - rect.top - rect.height / 2;
-        xTo(x * 0.4);
-        yTo(y * 0.4);
-      }, { passive: true });
+      el.addEventListener('mousemove', move, { passive: true });
 
       el.addEventListener('mouseleave', function () {
+        move.cancel();
         cachedRect = null;
         xTo(0);
         yTo(0);
@@ -536,7 +565,9 @@
           }
         };
 
+        var queueInteractiveState = frameLatest(applyInteractiveState);
         var resetInteractiveState = function () {
+          queueInteractiveState.cancel();
           inner.classList.remove('is-interacting');
 
           gsap.to(inner, {
@@ -578,26 +609,31 @@
         };
 
         if (hasFinePointer) {
-          inner.addEventListener('pointermove', function (e) {
+          var tilt = frameLatest(function (e) {
             if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
             var rect = inner.getBoundingClientRect();
             var nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
             var ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
             applyInteractiveState(nx, ny, 1.03, 12);
-          }, { passive: true });
+          });
 
-          inner.addEventListener('pointerleave', resetInteractiveState, { passive: true });
+          inner.addEventListener('pointermove', tilt, { passive: true });
+          inner.addEventListener('pointerleave', function () {
+            tilt.cancel();
+            resetInteractiveState();
+          }, { passive: true });
         }
 
-        // Touch tap, press & horizontal swipe tilt (never blocks vertical native scroll)
+        // Mobile / touch tap, press, and horizontal swipe response with multi-touch ID tracking
         var touchStartX = 0;
         var touchStartY = 0;
-        var touchActive = false;
+        var activeTouchId = null;
 
         inner.addEventListener('touchstart', function (e) {
-          var t = e.touches[0];
+          if (activeTouchId !== null) return;
+          var t = e.changedTouches[0];
           if (!t) return;
-          touchActive = true;
+          activeTouchId = t.identifier;
           touchStartX = t.clientX;
           touchStartY = t.clientY;
           var rect = inner.getBoundingClientRect();
@@ -607,27 +643,32 @@
         }, { passive: true });
 
         inner.addEventListener('touchmove', function (e) {
-          if (!touchActive) return;
-          var t = e.touches[0];
+          if (activeTouchId === null) return;
+          var t = Array.from(e.touches).find(function (touch) { return touch.identifier === activeTouchId; });
           if (!t) return;
           var dx = t.clientX - touchStartX;
           var dy = t.clientY - touchStartY;
           if (Math.abs(dx) > Math.abs(dy) * 0.7) {
             var swipeX = Math.max(-0.5, Math.min(0.5, dx / 140));
             var swipeY = Math.max(-0.25, Math.min(0.25, dy / 220));
-            applyInteractiveState(swipeX, swipeY, 1.015, 16);
+            queueInteractiveState(swipeX, swipeY, 1.015, 16);
           }
         }, { passive: true });
 
-        inner.addEventListener('touchend', function () {
-          touchActive = false;
+        var endTouch = function (e) {
+          if (!Array.from(e.changedTouches).some(function (t) { return t.identifier === activeTouchId; })) return;
+          var remaining = e.targetTouches[0];
+          if (remaining) {
+            activeTouchId = remaining.identifier;
+            touchStartX = remaining.clientX;
+            touchStartY = remaining.clientY;
+            return;
+          }
+          activeTouchId = null;
           resetInteractiveState();
-        }, { passive: true });
-
-        inner.addEventListener('touchcancel', function () {
-          touchActive = false;
-          resetInteractiveState();
-        }, { passive: true });
+        };
+        inner.addEventListener('touchend', endTouch, { passive: true });
+        inner.addEventListener('touchcancel', endTouch, { passive: true });
       });
     }
 
@@ -711,7 +752,7 @@
           }, 0);
 
           if (hasFinePointer) {
-            var onMove = function (e) {
+            var onMove = frameLatest(function (e) {
               if (floatAnim) floatAnim.pause();
               document.body.classList.add('cursor-hover');
 
@@ -730,9 +771,10 @@
                 ease: 'power3.out',
                 overwrite: 'auto'
               });
-            };
+            });
 
             var onLeave = function () {
+              onMove.cancel();
               document.body.classList.remove('cursor-hover');
               gsap.to(orb, {
                 x: 0,
@@ -753,6 +795,7 @@
             orb.addEventListener('mousemove', onMove, { passive: true });
             orb.addEventListener('mouseleave', onLeave, { passive: true });
             cleanupHandlers.push(function () {
+              onMove.cancel();
               orb.removeEventListener('mousemove', onMove);
               orb.removeEventListener('mouseleave', onLeave);
               if (floatAnim) floatAnim.kill();
@@ -996,7 +1039,6 @@
       };
       updateCachedStepHeight();
       window.addEventListener('resize', function () {
-        clearTimeout(resizeRefreshTimer);
         updateCachedStepHeight();
       }, { passive: true });
       window.addEventListener('orientationchange', function () {
@@ -1042,7 +1084,7 @@
       )
     );
 
-    // Extra magnetic logic for the huge CTA button (fine-pointer guarded + touch press)
+    // Extra magnetic logic for the huge CTA button (frameLatest + quickTo + touch press)
     var bigCta = document.querySelector('.cta-big-btn');
     if (bigCta) {
       if (hasFinePointer) {
@@ -1050,16 +1092,20 @@
         var ctaY = gsap.quickTo(bigCta, 'y', { duration: 0.45, ease: 'power2.out' });
         var ctaRect = null;
 
+        var moveCta = frameLatest(function (e) {
+          var rect = ctaRect || bigCta.getBoundingClientRect();
+          ctaX((e.clientX - rect.left - rect.width / 2) * 0.2);
+          ctaY((e.clientY - rect.top - rect.height / 2) * 0.2);
+          document.body.classList.add('cursor-hover');
+        });
+
         bigCta.addEventListener('mouseenter', function () {
           ctaRect = bigCta.getBoundingClientRect();
           document.body.classList.add('cursor-hover');
         }, { passive: true });
-        bigCta.addEventListener('mousemove', function (e) {
-          var rect = ctaRect || bigCta.getBoundingClientRect();
-          ctaX((e.clientX - rect.left - rect.width / 2) * 0.2);
-          ctaY((e.clientY - rect.top - rect.height / 2) * 0.2);
-        }, { passive: true });
+        bigCta.addEventListener('mousemove', moveCta, { passive: true });
         bigCta.addEventListener('mouseleave', function () {
+          moveCta.cancel();
           ctaRect = null;
           ctaX(0);
           ctaY(0);
@@ -1191,7 +1237,7 @@
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // LIVE TIME & DATE (minute-aligned timer — 60× fewer DOM mutations!)
+  // LIVE TIME & DATE (minute-aligned timer — 60× fewer DOM mutations)
   // ══════════════════════════════════════════════════════════════════════════
   var timeEl = document.getElementById('live-time');
   var dateEl = document.getElementById('live-date');
@@ -1220,7 +1266,6 @@
       dateEl.textContent = nextDateStr;
     }
 
-    // Schedule next update right after the next minute rolls over
     clearTimeout(clockTimer);
     var msUntilNextMinute = (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50;
     clockTimer = setTimeout(updateTimeAndDate, Math.max(1000, msUntilNextMinute));
@@ -1251,7 +1296,7 @@
     var getSafeOWidth = function () {
       var natural = sampleO ? sampleO.getBoundingClientRect().width : 10;
       if (natural <= 0) natural = 10;
-      // On very narrow phones, cap total expanded width so it never overlaps top-right clock
+      // On narrow phones, cap expanded width so it never overlaps the top-right clock
       var topRight = document.querySelector('.top-right-info');
       if (topRight) {
         var gRect = greeting.getBoundingClientRect();
@@ -1270,7 +1315,7 @@
     var expandHello = function () {
       if (isExpanded) return;
       var targetW = getSafeOWidth();
-      if (targetW < 2) return; // Not enough room to expand cleanly without colliding
+      if (targetW < 2) return;
       isExpanded = true;
 
       if (prefersReducedMotion) {
@@ -1348,20 +1393,21 @@
       }, { passive: true });
     }
 
-    var lastPointerType = hasFinePointer ? 'mouse' : 'touch';
+    // Hybrid mouse / touch / keyboard activation (detail === 0 for keyboard/screen reader)
+    var lastActivationPointer = '';
     greeting.addEventListener('pointerdown', function (e) {
-      if (e.pointerType) lastPointerType = e.pointerType;
+      lastActivationPointer = e.pointerType;
     }, { passive: true });
-
     greeting.addEventListener('click', function (e) {
-      if (lastPointerType === 'touch' || !hasFinePointer || e.detail === 0) {
-        clearTimeout(tapResetTimer);
-        if (isExpanded) {
-          collapseHello();
-        } else {
-          expandHello();
-          tapResetTimer = setTimeout(collapseHello, 1800);
-        }
+      var mouseHoverClick = e.detail !== 0 && hasFinePointer &&
+        (e.pointerType || lastActivationPointer) !== 'touch';
+      lastActivationPointer = '';
+      if (mouseHoverClick) return;
+      clearTimeout(tapResetTimer);
+      if (isExpanded) collapseHello();
+      else {
+        expandHello();
+        tapResetTimer = setTimeout(collapseHello, 1600);
       }
     });
   })();
@@ -1388,7 +1434,7 @@
   })();
 
   // ══════════════════════════════════════════════════════════════════════════
-  // INTERACTIVE LETTER-BY-LETTER HERO NAME ANIMATION (pauses surname cycle off-screen)
+  // INTERACTIVE LETTER-BY-LETTER HERO NAME ANIMATION
   // ══════════════════════════════════════════════════════════════════════════
   (function initInteractiveHeroName() {
     var heroSection = document.getElementById('hero');
@@ -1413,7 +1459,21 @@
           return Array.from(seg.segment(text), function (s) { return s.segment; });
         } catch (_) {}
       }
-      return Array.from(text);
+      // Group combining marks, joiners and Devanagari conjuncts without Segmenter.
+      var clusters = [];
+      var joinNext = false;
+      var cps = Array.from(text);
+      for (var i = 0; i < cps.length; i++) {
+        var cp = cps[i];
+        var mark = /[\u0300-\u036f\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962-\u0963\ufe00-\ufe0f]/.test(cp);
+        if (clusters.length && (mark || joinNext || cp === '\u200d' || cp === '\u200c')) {
+          clusters[clusters.length - 1] += cp;
+        } else {
+          clusters.push(cp);
+        }
+        joinNext = cp === '\u094d' || cp === '\u200d';
+      }
+      return clusters;
     };
 
     var buildLineSpans = function (line, text, lang, startIdx) {
@@ -1446,8 +1506,7 @@
       var speakerBtn = document.getElementById('sound-toggle');
       var lastFirstLetter = firstLetters[firstLetters.length - 1];
       if (speakerBtn && lastFirstLetter) {
-        // Place speaker button inside a non-aria-hidden wrapper so keyboard focus
-        // is never trapped inside an aria-hidden element
+        // Hide just the decorative glyph, never the interactive speaker child.
         var anchorWrap = document.createElement('span');
         anchorWrap.className = 'hero-letter-anchor';
         lastFirstLetter.parentNode.insertBefore(anchorWrap, lastFirstLetter);
@@ -1520,8 +1579,9 @@
     }
 
     function getLetterIndexAtPoint(clientX, clientY) {
-      var el = document.elementFromPoint(clientX, clientY);
-      if (el && el.classList && el.classList.contains('hero-letter')) {
+      var hit = document.elementFromPoint(clientX, clientY);
+      var el = hit && !hit.closest('button') ? hit.closest('.hero-letter') : null;
+      if (el) {
         return parseInt(el.dataset.letterIndex, 10);
       }
       return -1;
@@ -1600,49 +1660,46 @@
       scheduleNext();
     }
 
-    heroTitle.addEventListener('pointermove', function (e) {
-      if (e.target && e.target.closest && e.target.closest('#sound-toggle')) return;
+    var heroMove = frameLatest(function (e) {
       if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
         var idx = getLetterIndexAtPoint(e.clientX, e.clientY);
         if (idx >= 0) applyLetterWave(idx);
       }
+    });
+
+    heroTitle.addEventListener('pointermove', heroMove, { passive: true });
+    heroTitle.addEventListener('pointerleave', function () {
+      heroMove.cancel();
+      resetAllLetters();
     }, { passive: true });
 
-    heroTitle.addEventListener('pointerleave', resetAllLetters, { passive: true });
-
-    // rAF-throttled touch drag across letters (never hijacks speaker button taps)
-    var touchHitRaf = null;
-    var pendingTouchX = 0;
-    var pendingTouchY = 0;
-
+    // Touch support: drag or tap across letters with frameLatest & multi-touch guard
     heroTitle.addEventListener('touchstart', function (e) {
-      if (e.target && e.target.closest && e.target.closest('#sound-toggle')) return;
       var touch = e.touches[0];
       if (!touch) return;
       var idx = getLetterIndexAtPoint(touch.clientX, touch.clientY);
       if (idx >= 0) applyLetterWave(idx);
     }, { passive: true });
 
-    heroTitle.addEventListener('touchmove', function (e) {
-      if (e.target && e.target.closest && e.target.closest('#sound-toggle')) return;
+    var heroTouchMove = frameLatest(function (e) {
       var touch = e.touches[0];
       if (!touch) return;
-      pendingTouchX = touch.clientX;
-      pendingTouchY = touch.clientY;
-      if (touchHitRaf) return;
-      touchHitRaf = requestAnimationFrame(function () {
-        touchHitRaf = null;
-        var idx = getLetterIndexAtPoint(pendingTouchX, pendingTouchY);
-        if (idx >= 0) applyLetterWave(idx);
-        else resetAllLetters();
-      });
-    }, { passive: true });
+      var idx = getLetterIndexAtPoint(touch.clientX, touch.clientY);
+      if (idx >= 0) applyLetterWave(idx);
+      else resetAllLetters();
+    });
+    heroTitle.addEventListener('touchmove', heroTouchMove, { passive: true });
 
-    heroTitle.addEventListener('touchend', function () {
+    heroTitle.addEventListener('touchend', function (e) {
+      if (e.targetTouches.length) return;
+      heroTouchMove.cancel();
       setTimeout(resetAllLetters, 260);
     }, { passive: true });
 
-    heroTitle.addEventListener('touchcancel', resetAllLetters, { passive: true });
+    heroTitle.addEventListener('touchcancel', function () {
+      heroTouchMove.cancel();
+      resetAllLetters();
+    }, { passive: true });
   })();
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1751,7 +1808,8 @@
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // CLOSING TWO-ROW SEAMLESS REVERSING MARQUEE (off-screen paused + quickSetter)
+  // CLOSING TWO-ROW SEAMLESS REVERSING MARQUEE
+  // Keeps continuous marquee phase while skipping style writes when off-screen
   // ══════════════════════════════════════════════════════════════════════════
   (function initClosingMarquee() {
     var marqueeSection = document.querySelector('.closing-marquee');
@@ -1768,18 +1826,22 @@
     var reverseCall = null;
     var marqueeVisible = false;
 
-    var setRow1X = gsap.quickSetter(row1, 'xPercent');
-    var setRow2X = gsap.quickSetter(row2, 'xPercent');
-    setRow1X(pos1);
-    setRow2X(pos2);
+    var setRow1 = gsap.quickSetter(row1, 'xPercent');
+    var setRow2 = gsap.quickSetter(row2, 'xPercent');
+    setRow1(pos1);
+    setRow2(pos2);
+
+    observeEl(marqueeSection, function (vis) {
+      marqueeVisible = vis;
+      if (marqueeVisible) {
+        setRow1(pos1);
+        setRow2(pos2);
+      }
+    }, { rootMargin: '200px 0px' });
 
     var scheduleReverse = function () {
       if (reverseCall) reverseCall.kill();
       reverseCall = gsap.delayedCall(10.0, function () {
-        if (!marqueeVisible || document.hidden) {
-          scheduleReverse();
-          return;
-        }
         targetDir *= -1;
         gsap.to(state, {
           velocity: targetDir,
@@ -1790,19 +1852,19 @@
       });
     };
 
-    observeEl(marqueeSection, function (vis) {
-      marqueeVisible = vis;
-      if (vis && !reverseCall) scheduleReverse();
-    }, { rootMargin: '160px 0px' });
-
     gsap.ticker.add(function (_, deltaTime) {
-      if (document.hidden || !marqueeVisible) return;
+      if (document.hidden) return;
       var dt = Math.min(deltaTime / 1000, 0.05);
       var step = baseSpeed * state.velocity * dt;
       pos1 = wrapHalf(pos1 - step);
       pos2 = wrapHalf(pos2 + step);
-      setRow1X(pos1);
-      setRow2X(pos2);
+
+      if (marqueeVisible) {
+        setRow1(pos1);
+        setRow2(pos2);
+      }
     });
+
+    scheduleReverse();
   })();
 })();

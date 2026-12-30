@@ -1,10 +1,8 @@
 /**
  * Optimized Tech Stack GLSL Shader Backdrop
- * - Lazy-initializes its WebGL context ONLY when #tech-stack approaches the viewport
- *   (keeps initial page load at a single WebGL context with zero shader compile overhead).
- * - Scales internal rendering resolution & FPS dynamically via PortfolioPerf.
- * - Uses true delta-time animation, pauses off-screen and on hidden tabs,
- *   signals occlusion to webgl.js when filling the viewport, and handles context loss.
+ * Merges lazy initialization, PortfolioPerf tier scaling, occlusion signaling, context loss/restore,
+ * and CSS fallback with origin/main's PR #2/#3 improvements (strict pixel budget even below 0.35 ratio,
+ * getDrawingBufferSize resolution sync, unified pointermove, ResizeObserver, coalesced resize).
  */
 (function () {
   'use strict';
@@ -14,25 +12,28 @@
   if (!techContainer) return;
 
   var perf = window.PortfolioPerf || null;
-  var getSettings = function () {
+  var coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+
+  function getSettings() {
     if (perf) return perf.getSettings();
-    var isTouch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     return {
-      tier: reduced ? 'low' : (isTouch ? 'medium' : 'high'),
-      effectiveMaxDPR: Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2),
-      techShaderScale: isTouch ? 0.65 : 1.0,
-      techShaderTargetFPS: isTouch ? 30 : 60,
-      techShaderOctaves: isTouch ? 2 : 3,
+      tier: reduced ? 'low' : (coarsePointer ? 'medium' : 'high'),
+      effectiveMaxDPR: Math.min(window.devicePixelRatio || 1, coarsePointer ? 1.5 : 2),
+      techShaderScale: coarsePointer ? 0.65 : 1.0,
+      techPixelBudget: coarsePointer ? 350000 : 800000,
+      techShaderTargetFPS: coarsePointer ? 30 : 60,
+      techShaderOctaves: coarsePointer ? 2 : 3,
       prefersReducedMotion: reduced,
       webglSupported: true
     };
-  };
+  }
 
   var settings = getSettings();
   var initialized = false;
   var isVisible = false;
   var contextLost = false;
+  var pendingResize = false;
   var techRenderer = null;
   var techScene = null;
   var techCamera = null;
@@ -40,33 +41,39 @@
   var techMaterial = null;
   var uniforms = null;
   var rafId = null;
-  var lastRenderTime = 0;
+  var lastFrameTime = null;
+  var lastRenderTime = null;
   var techMouseX = 0.5;
   var techMouseY = 0.5;
-  var resizeTimer = null;
+  var resizeObserver = null;
   var unsubscribePerf = function () {};
 
   function enableFallback() {
     techContainer.classList.add('tech-webgl-fallback');
   }
 
-  function applySizeAndQuality() {
+  function chooseRatio(w, h) {
+    var budget = coarsePointer
+      ? Math.min(settings.techPixelBudget || 350000, 350000)
+      : (settings.techPixelBudget || 800000);
+    var scale = settings.techShaderScale || 0.65;
+    if (perf && typeof perf.getBudgetedDPR === 'function') {
+      return perf.getBudgetedDPR(w, h, budget, scale);
+    }
+    // Preserve the pixel budget even when it requires a ratio below 0.35.
+    return Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(budget / Math.max(1, w * h))) * scale;
+  }
+
+  function syncSizeAndQuality() {
     if (!techRenderer || !uniforms) return;
     settings = getSettings();
-    var newW = Math.max(1, techContainer.clientWidth);
-    var newH = Math.max(1, techContainer.clientHeight);
-    var scale = settings.techShaderScale || 0.7;
-    var dpr = settings.effectiveMaxDPR || 1;
-    var renderW = Math.max(64, Math.round(newW * dpr * scale));
-    var renderH = Math.max(64, Math.round(newH * dpr * scale));
+    var w = Math.max(1, techContainer.clientWidth);
+    var h = Math.max(1, techContainer.clientHeight);
+    var ratio = chooseRatio(w, h);
 
-    // Set drawing buffer to scaled resolution while CSS keeps canvas 100% full-bleed
-    techRenderer.setPixelRatio(1);
-    techRenderer.setSize(renderW, renderH, false);
-    techRenderer.domElement.style.width = '100%';
-    techRenderer.domElement.style.height = '100%';
-
-    uniforms.u_resolution.value.set(renderW, renderH);
+    techRenderer.setPixelRatio(ratio);
+    techRenderer.setSize(w, h);
+    techRenderer.getDrawingBufferSize(uniforms.u_resolution.value);
     uniforms.u_octaves.value = settings.techShaderOctaves || 2;
 
     if (settings.prefersReducedMotion && !contextLost) {
@@ -182,7 +189,7 @@
 
     var canvas = techRenderer.domElement;
     techContainer.appendChild(canvas);
-    applySizeAndQuality();
+    syncSizeAndQuality();
 
     canvas.addEventListener('webglcontextlost', function (e) {
       e.preventDefault();
@@ -194,15 +201,20 @@
     canvas.addEventListener('webglcontextrestored', function () {
       contextLost = false;
       techContainer.classList.remove('tech-webgl-fallback');
-      applySizeAndQuality();
+      syncSizeAndQuality();
       startLoop();
     }, false);
 
     unsubscribePerf = perf
       ? perf.onChange(function () {
-          applySizeAndQuality();
-          if (settings.prefersReducedMotion) stopLoop();
-          else startLoop();
+          pendingResize = true;
+          if (settings.prefersReducedMotion) {
+            pendingResize = false;
+            syncSizeAndQuality();
+            stopLoop();
+          } else {
+            startLoop();
+          }
         })
       : function () {};
 
@@ -210,65 +222,77 @@
     startLoop();
   }
 
-  function updateTechPointer(clientX, clientY) {
-    techMouseX = clientX / Math.max(1, window.innerWidth);
-    techMouseY = 1.0 - clientY / Math.max(1, window.innerHeight);
-  }
-
-  var onMouseMove = function (e) {
+  // Unified PointerEvent input (interpolated once per rendered frame, not per event)
+  var onPointerMove = function (e) {
     if (!isVisible) return;
-    updateTechPointer(e.clientX, e.clientY);
+    techMouseX = e.clientX / Math.max(1, window.innerWidth);
+    techMouseY = 1.0 - e.clientY / Math.max(1, window.innerHeight);
   };
-  var onTouchMove = function (e) {
+  var supportsPointerEvent = 'PointerEvent' in window;
+  var onLegacyTouchMove = function (e) {
     if (!isVisible) return;
     var t = e.touches[0];
-    if (t) updateTechPointer(t.clientX, t.clientY);
+    if (t) {
+      techMouseX = t.clientX / Math.max(1, window.innerWidth);
+      techMouseY = 1.0 - t.clientY / Math.max(1, window.innerHeight);
+    }
   };
-  window.addEventListener('mousemove', onMouseMove, { passive: true });
-  window.addEventListener('touchmove', onTouchMove, { passive: true });
+  if (supportsPointerEvent) {
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+  } else {
+    window.addEventListener('mousemove', onPointerMove, { passive: true });
+    window.addEventListener('touchmove', onLegacyTouchMove, { passive: true });
+  }
 
   function animate(now) {
-    if (document.hidden || !isVisible || contextLost || settings.prefersReducedMotion) {
-      rafId = null;
-      return;
+    rafId = null;
+    if (document.hidden || !isVisible || contextLost || settings.prefersReducedMotion) return;
+
+    if (pendingResize) {
+      pendingResize = false;
+      syncSizeAndQuality();
     }
-    rafId = requestAnimationFrame(animate);
+
+    var rawDtMs = lastFrameTime === null ? 1000 / 60 : now - lastFrameTime;
+    lastFrameTime = now;
+    if (perf && rawDtMs < 250) perf.recordFrame(rawDtMs);
 
     var minIntervalMs = 1000 / Math.max(15, settings.techShaderTargetFPS || 30);
-    if (now - lastRenderTime < minIntervalMs - 1.5) return;
+    if (lastRenderTime === null || now - lastRenderTime >= minIntervalMs - 1.5) {
+      var dtSec = lastRenderTime === null ? 0 : Math.min((now - lastRenderTime) / 1000, 0.06);
+      lastRenderTime = now;
+      uniforms.u_time.value += dtSec * 0.6;
+      var alpha = 1 - Math.pow(0.9, Math.min(dtSec * 60, 4));
+      uniforms.u_mouse.value.x += (techMouseX - uniforms.u_mouse.value.x) * alpha;
+      uniforms.u_mouse.value.y += (techMouseY - uniforms.u_mouse.value.y) * alpha;
+      techRenderer.render(techScene, techCamera);
+      updateOcclusion();
+    }
 
-    var dtSec = Math.min((now - lastRenderTime) / 1000, 0.06);
-    lastRenderTime = now;
-
-    // Preserve original speed (~0.6 units/sec at 60fps where +=0.01/frame)
-    uniforms.u_time.value += dtSec * 0.6;
-    var lerp = 1.0 - Math.pow(0.9, Math.min(dtSec * 60, 4));
-    uniforms.u_mouse.value.x += (techMouseX - uniforms.u_mouse.value.x) * lerp;
-    uniforms.u_mouse.value.y += (techMouseY - uniforms.u_mouse.value.y) * lerp;
-
-    techRenderer.render(techScene, techCamera);
-    updateOcclusion();
+    rafId = requestAnimationFrame(animate);
   }
 
   function startLoop() {
-    if (!initialized || !techRenderer || contextLost || document.hidden || !isVisible || settings.prefersReducedMotion || rafId) {
+    if (!initialized || !techRenderer || contextLost || document.hidden || !isVisible || settings.prefersReducedMotion || rafId !== null) {
       return;
     }
-    lastRenderTime = performance.now();
+    lastFrameTime = null;
+    lastRenderTime = null;
     rafId = requestAnimationFrame(animate);
   }
 
   function stopLoop() {
-    if (rafId) {
+    if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    lastFrameTime = null;
+    lastRenderTime = null;
     if (window.PortfolioWebGL) {
       window.PortfolioWebGL.setOccluded(false);
     }
   }
 
-  // Observe near viewport for lazy initialization (500px margin) and active rendering (200px margin)
   if (typeof IntersectionObserver !== 'undefined') {
     var lazyObserver = new IntersectionObserver(function (entries) {
       if (entries.some(function (e) { return e.isIntersecting; })) {
@@ -299,25 +323,31 @@
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
 
-  var onResize = function () {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(applySizeAndQuality, 160);
+  var requestResize = function () {
+    pendingResize = true;
+    if (initialized && settings.prefersReducedMotion) {
+      pendingResize = false;
+      syncSizeAndQuality();
+    }
   };
-  var onOrientation = function () {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(applySizeAndQuality, 260);
-  };
-  window.addEventListener('resize', onResize, { passive: true });
-  window.addEventListener('orientationchange', onOrientation, { passive: true });
+  window.addEventListener('resize', requestResize, { passive: true });
+  window.addEventListener('orientationchange', function () { setTimeout(requestResize, 220); }, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(requestResize);
+    resizeObserver.observe(techContainer);
+  }
 
   window.addEventListener('beforeunload', function () {
     stopLoop();
-    clearTimeout(resizeTimer);
     unsubscribePerf();
-    window.removeEventListener('mousemove', onMouseMove);
-    window.removeEventListener('touchmove', onTouchMove);
-    window.removeEventListener('resize', onResize);
-    window.removeEventListener('orientationchange', onOrientation);
+    if (resizeObserver) resizeObserver.disconnect();
+    if (supportsPointerEvent) {
+      window.removeEventListener('pointermove', onPointerMove);
+    } else {
+      window.removeEventListener('mousemove', onPointerMove);
+      window.removeEventListener('touchmove', onLegacyTouchMove);
+    }
+    window.removeEventListener('resize', requestResize);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     if (techGeo) techGeo.dispose();
     if (techMaterial) techMaterial.dispose();

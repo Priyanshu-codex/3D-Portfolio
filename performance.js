@@ -16,12 +16,14 @@
       maxDPR: 2.0,
       touchMaxDPR: 1.5,
       waterScale: 1.0,
+      waterPixelBudget: 1800000,
       waterHighPrecision: true,
       waterMaxRipples: 12,
       waterOctaves: 4,
       waterTargetFPS: 60,
       wireframeSegments: 64,
       techShaderScale: 1.0,
+      techPixelBudget: 800000,
       techShaderTargetFPS: 60,
       techShaderOctaves: 3,
       techHighPrecision: true,
@@ -37,12 +39,14 @@
       maxDPR: 1.5,
       touchMaxDPR: 1.25,
       waterScale: 0.65,
+      waterPixelBudget: 1200000,
       waterHighPrecision: true,
       waterMaxRipples: 8,
       waterOctaves: 3,
       waterTargetFPS: 60,
       wireframeSegments: 44,
       techShaderScale: 0.65,
+      techPixelBudget: 500000,
       techShaderTargetFPS: 30,
       techShaderOctaves: 2,
       techHighPrecision: false,
@@ -58,12 +62,14 @@
       maxDPR: 1.0,
       touchMaxDPR: 1.0,
       waterScale: 0.35,
+      waterPixelBudget: 700000,
       waterHighPrecision: false,
       waterMaxRipples: 4,
       waterOctaves: 2,
       waterTargetFPS: 24,
       wireframeSegments: 24,
       techShaderScale: 0.4,
+      techPixelBudget: 350000,
       techShaderTargetFPS: 20,
       techShaderOctaves: 2,
       techHighPrecision: false,
@@ -347,6 +353,14 @@
     getEffectiveDPR: function () {
       var preset = TIER_PRESETS[currentTier] || TIER_PRESETS.medium;
       return Math.min(window.devicePixelRatio || 1, isTouchDevice ? preset.touchMaxDPR : preset.maxDPR);
+    },
+    getBudgetedDPR: function (width, height, pixelBudget, scale) {
+      var w = Math.max(1, width);
+      var h = Math.max(1, height);
+      var dprCap = this.getEffectiveDPR();
+      var budgetCap = pixelBudget > 0 ? Math.sqrt(pixelBudget / (w * h)) : dprCap;
+      // Never raise DPR above the pixel budget, even on ultra-wide, 4K, or 8K displays.
+      return Math.min(dprCap, budgetCap) * (typeof scale === 'number' ? scale : 1);
     },
     getFPS: function () { return lastKnownFPS; },
     getDiagnostics: function () {
