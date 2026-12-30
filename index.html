@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@300;400;600;700&family=Inter:wght@400;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@300;400;600;700&family=Inter:wght@400;800;900&family=Noto+Sans+Devanagari:wght@800;900&family=Noto+Sans+KR:wght@800;900&family=Noto+Sans+JP:wght@800;900&display=swap" rel="stylesheet">
 </head>
 <body>
   
@@ -26,7 +26,12 @@
 
       <!-- Navigation -->
       <nav class="navbar">
-        <div class="logo">PM.</div>
+        <a href="#hero" class="logo nav-home magnetic" aria-label="Home" title="Home">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path>
+            <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          </svg>
+        </a>
         <ul class="nav-links">
           <li><a href="#about" class="magnetic">About</a></li>
           <li><a href="#projects" class="magnetic">Work</a></li>
@@ -36,13 +41,40 @@
       </nav>
 
       <!-- Top Elements -->
-      <div class="top-left-greeting">👋 Hello!</div>
+      <button type="button" class="top-left-greeting" id="hello-greeting" aria-label="Hello!">
+        <span class="hello-wave" aria-hidden="true">👋</span>
+        <span class="hello-word" aria-hidden="true">
+          <span class="hello-base">Hell</span><span class="hello-o-core">o</span><span class="hello-extra-o">o</span><span class="hello-extra-o">o</span><span class="hello-extra-o">o</span><span class="hello-extra-o">o</span><span class="hello-extra-o">o</span><span class="hello-extra-o">o</span><span class="hello-extra-o">o</span><span class="hello-bang">!</span>
+        </span>
+      </button>
       <div class="top-right-info">
         <div class="live-time" id="live-time">00:00 AM</div>
         <div class="live-date" id="live-date">Month 00, 0000</div>
-        <div class="social-icons">
-          <a href="https://github.com/priyanshu-codex" target="_blank" rel="noopener noreferrer" class="magnetic">GH</a>
-          <a href="https://www.linkedin.com/in/priyanshu-mahobia-b71b85309/" target="_blank" rel="noopener noreferrer" class="magnetic">IN</a>
+        <div class="social-icons" aria-label="Social media profiles">
+          <a href="https://x.com/PriyanshuM30952" target="_blank" rel="noopener noreferrer" class="magnetic hero-social-link" aria-label="X (Twitter)" title="X (Twitter)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 4l11.733 16h4.267l-11.733 -16z"></path>
+              <path d="M4 20l6.768 -6.768m2.46 -2.46l6.772 -6.772"></path>
+            </svg>
+          </a>
+          <a href="https://github.com/priyanshu-codex" target="_blank" rel="noopener noreferrer" class="magnetic hero-social-link" aria-label="GitHub" title="GitHub">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5"></path>
+            </svg>
+          </a>
+          <a href="https://www.linkedin.com/in/priyanshu-mahobia-b71b85309/" target="_blank" rel="noopener noreferrer" class="magnetic hero-social-link" aria-label="LinkedIn" title="LinkedIn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0 -2 -2a2 2 0 0 0 -2 2v7h-4v-7a6 6 0 0 1 6 -6z"></path>
+              <rect x="2" y="9" width="4" height="12"></rect>
+              <circle cx="4" cy="4" r="2"></circle>
+            </svg>
+          </a>
+          <a href="https://wa.me/919827078504" target="_blank" rel="noopener noreferrer" class="magnetic hero-social-link" aria-label="WhatsApp" title="WhatsApp">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 21l1.65 -3.8a9 9 0 1 1 3.4 2.9l-5.05 .9"></path>
+              <path d="M9 10a.5 .5 0 0 0 1 0v-1a.5 .5 0 0 0 -1 0v1a5 5 0 0 0 5 5h1a.5 .5 0 0 0 0 -1h-1a.5 .5 0 0 0 0 1"></path>
+            </svg>
+          </a>
         </div>
       </div>
 
@@ -99,6 +131,114 @@
             <p class="reveal-text">Combining logic with aesthetics,</p>
             <p class="reveal-text">I bring ideas to life through code.</p>
             <p class="reveal-text">Currently exploring WebGL & Interactions.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Principles Section -->
+      <section id="principles" class="section principles-section" aria-labelledby="principles-heading">
+        <div class="container">
+          <div class="principles-header">
+            <h2 id="principles-heading" class="principles-title">Principles</h2>
+            <p class="principles-subtitle">Core standards behind every interface and interaction I build.</p>
+          </div>
+
+          <div class="principles-bento-grid">
+            <article class="principle-card principle-latest-tech" data-direction="left">
+              <div class="principle-card-inner">
+                <span class="principle-spotlight" aria-hidden="true"></span>
+                <div class="principle-card-top">
+                  <span class="principle-index">01</span>
+                  <span class="principle-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                      <polyline points="2 17 12 22 22 17"></polyline>
+                      <polyline points="2 12 12 17 22 12"></polyline>
+                    </svg>
+                  </span>
+                </div>
+                <div class="principle-card-body">
+                  <h3>Latest Tech</h3>
+                  <p>Building with modern frameworks, clean architecture, and reliable tooling that scale smoothly.</p>
+                </div>
+              </div>
+            </article>
+
+            <article class="principle-card principle-responsiveness" data-direction="top">
+              <div class="principle-card-inner">
+                <span class="principle-spotlight" aria-hidden="true"></span>
+                <div class="principle-card-top">
+                  <span class="principle-index">02</span>
+                  <span class="principle-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2" y="3" width="15" height="12" rx="2"></rect>
+                      <rect x="14" y="10" width="8" height="11" rx="2"></rect>
+                    </svg>
+                  </span>
+                </div>
+                <div class="principle-card-body">
+                  <h3>Responsiveness</h3>
+                  <p>Fluid, balanced layouts engineered to feel natural across phones, tablets, laptops, and wide displays.</p>
+                </div>
+              </div>
+            </article>
+
+            <article class="principle-card principle-beautiful-ux" data-direction="right">
+              <div class="principle-card-inner">
+                <span class="principle-spotlight" aria-hidden="true"></span>
+                <div class="principle-card-top">
+                  <span class="principle-index">03</span>
+                  <span class="principle-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 21s-6.5-4.35-9-8.5C1 9.1 3.2 5 7 5c2.1 0 3.7 1.1 5 2.7C13.3 6.1 14.9 5 17 5c3.8 0 6 4.1 4 7.5-2.5 4.15-9 8.5-9 8.5z"></path>
+                    </svg>
+                  </span>
+                </div>
+                <div class="principle-card-body">
+                  <h3>Beautiful UX</h3>
+                  <p>Thoughtful flows, clear hierarchy, and effortless interactions that put real users first.</p>
+                </div>
+              </div>
+            </article>
+
+            <article class="principle-card principle-performance" data-direction="bottom-left">
+              <div class="principle-card-inner">
+                <span class="principle-spotlight" aria-hidden="true"></span>
+                <div class="principle-card-top">
+                  <span class="principle-index">04</span>
+                  <span class="principle-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                    </svg>
+                  </span>
+                </div>
+                <div class="principle-card-body">
+                  <h3>Performance</h3>
+                  <p>Lightweight execution, GPU-friendly animations, and optimized rendering for smooth, responsive experiences.</p>
+                </div>
+              </div>
+            </article>
+
+            <article class="principle-card principle-beautiful-ui" data-direction="bottom-right">
+              <div class="principle-card-inner">
+                <span class="principle-spotlight" aria-hidden="true"></span>
+                <div class="principle-card-top">
+                  <span class="principle-index">05</span>
+                  <span class="principle-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M12 3a9 9 0 0 1 0 18"></path>
+                      <circle cx="9.5" cy="9.5" r="1"></circle>
+                      <circle cx="14.5" cy="14.5" r="1"></circle>
+                    </svg>
+                  </span>
+                </div>
+                <div class="principle-card-body">
+                  <h3>Beautiful UI</h3>
+                  <p>Refined typography, cohesive spacing, and crisp visual craft that make every detail feel intentional.</p>
+                </div>
+              </div>
+            </article>
           </div>
         </div>
       </section>
@@ -372,6 +512,42 @@
         </div>
         <p>&copy; 2026 Priyanshu Mahobia. All rights reserved.</p>
       </footer>
+
+      <!-- Closing Animated Two-Row Marquee -->
+      <section class="closing-marquee" aria-label="Closing credits">
+        <div class="marquee-viewport">
+          <div class="marquee-track marquee-row-1" id="marquee-row-1">
+            <div class="marquee-group">
+              <span>Thanks for visiting my portfolio!</span><span class="marquee-sep" aria-hidden="true">|</span>
+              <span>Thanks for visiting my portfolio!</span><span class="marquee-sep" aria-hidden="true">|</span>
+              <span>Thanks for visiting my portfolio!</span><span class="marquee-sep" aria-hidden="true">|</span>
+              <span>Thanks for visiting my portfolio!</span><span class="marquee-sep" aria-hidden="true">|</span>
+            </div>
+            <div class="marquee-group" aria-hidden="true">
+              <span>Thanks for visiting my portfolio!</span><span class="marquee-sep">|</span>
+              <span>Thanks for visiting my portfolio!</span><span class="marquee-sep">|</span>
+              <span>Thanks for visiting my portfolio!</span><span class="marquee-sep">|</span>
+              <span>Thanks for visiting my portfolio!</span><span class="marquee-sep">|</span>
+            </div>
+          </div>
+        </div>
+        <div class="marquee-viewport">
+          <div class="marquee-track marquee-row-2" id="marquee-row-2">
+            <div class="marquee-group">
+              <span>Designed &amp; Coded with <span class="marquee-heart">💛</span> by Priyanshu Mahobia</span><span class="marquee-sep" aria-hidden="true">|</span>
+              <span>Designed &amp; Coded with <span class="marquee-heart">💛</span> by Priyanshu Mahobia</span><span class="marquee-sep" aria-hidden="true">|</span>
+              <span>Designed &amp; Coded with <span class="marquee-heart">💛</span> by Priyanshu Mahobia</span><span class="marquee-sep" aria-hidden="true">|</span>
+              <span>Designed &amp; Coded with <span class="marquee-heart">💛</span> by Priyanshu Mahobia</span><span class="marquee-sep" aria-hidden="true">|</span>
+            </div>
+            <div class="marquee-group" aria-hidden="true">
+              <span>Designed &amp; Coded with <span class="marquee-heart">💛</span> by Priyanshu Mahobia</span><span class="marquee-sep">|</span>
+              <span>Designed &amp; Coded with <span class="marquee-heart">💛</span> by Priyanshu Mahobia</span><span class="marquee-sep">|</span>
+              <span>Designed &amp; Coded with <span class="marquee-heart">💛</span> by Priyanshu Mahobia</span><span class="marquee-sep">|</span>
+              <span>Designed &amp; Coded with <span class="marquee-heart">💛</span> by Priyanshu Mahobia</span><span class="marquee-sep">|</span>
+            </div>
+          </div>
+        </div>
+      </section>
 
     </div>
   </div>
