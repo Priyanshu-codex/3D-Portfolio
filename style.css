@@ -343,6 +343,7 @@ a {
   cursor: pointer;
   white-space: nowrap;
   z-index: 12;
+  touch-action: manipulation;
   animation: fadeIn 1s ease-out forwards;
   -webkit-tap-highlight-color: transparent;
 }
@@ -528,6 +529,7 @@ a {
   transition: transform 0.25s ease, opacity 0.25s ease, color 0.25s ease;
   opacity: 0.68;
   z-index: 10;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 

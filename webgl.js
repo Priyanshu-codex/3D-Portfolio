@@ -19,8 +19,11 @@ if (container && typeof THREE !== 'undefined') {
     camera.position.z = 100;
     camera.position.y = 20;
 
+    const isTouchDevice = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+    const getMaxPixelRatio = () => Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.5 : 2);
+
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(getMaxPixelRatio());
     renderer.autoClear = false;
     container.appendChild(renderer.domElement);
 
@@ -192,7 +195,9 @@ if (container && typeof THREE !== 'undefined') {
 
     if (!prefersReducedMotion) {
       window.addEventListener('pointermove', (e) => {
-        handlePointerMove(e.clientX, e.clientY, e.pointerType === 'touch');
+        // Avoid double-emitting ripples on mobile browsers that also fire touchmove
+        if (e.pointerType === 'touch') return;
+        handlePointerMove(e.clientX, e.clientY, false);
       }, { passive: true });
 
       window.addEventListener('pointerdown', (e) => {
@@ -307,14 +312,16 @@ if (container && typeof THREE !== 'undefined') {
       }
     });
 
-    // Handle Resize
-    window.addEventListener('resize', () => {
+    // Handle Resize & mobile orientation changes
+    const handleResize = () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(getMaxPixelRatio());
       waterUniforms.u_resolution.value.set(window.innerWidth, window.innerHeight);
       if (prefersReducedMotion) renderFrame(0);
-    });
+    };
+    window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(handleResize, 220), { passive: true });
   }
 }

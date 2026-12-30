@@ -56,6 +56,10 @@ if (hasGSAP) {
     clearTimeout(resizeRefreshTimer);
     resizeRefreshTimer = setTimeout(refreshScrollLayout, 180);
   }, { passive: true });
+  window.addEventListener('orientationchange', () => {
+    clearTimeout(resizeRefreshTimer);
+    resizeRefreshTimer = setTimeout(refreshScrollLayout, 280);
+  }, { passive: true });
 } else if (lenis) {
   let lenisRafId = null;
   function lenisRaf(time) {
@@ -322,19 +326,47 @@ if (principlesSection && principleCards.length > 0 && !prefersReducedMotion) {
     )
   );
 
-  principlesMedia.add('(max-width: 768px)', () =>
-    buildPrinciplesAssembly(
-      {
-        left:        { x: -46, y: 0,   z: 0, rotation: -1.5, rotationX: 0, rotationY: 0, scale: 0.96 },
-        top:         { x: 0,   y: -38, z: 0, rotation: 1,    rotationX: 0, rotationY: 0, scale: 0.96 },
-        right:       { x: 46,  y: 0,   z: 0, rotation: 1.5,  rotationX: 0, rotationY: 0, scale: 0.96 },
-        bottomLeft:  { x: -40, y: 40,  z: 0, rotation: -1.5, rotationX: 0, rotationY: 0, scale: 0.96 },
-        bottomRight: { x: 40,  y: 40,  z: 0, rotation: 1.5,  rotationX: 0, rotationY: 0, scale: 0.96 }
-      },
-      'top 92%',
-      'bottom 78%'
-    )
-  );
+  principlesMedia.add('(max-width: 768px)', () => {
+    const mobileTweens = [];
+    const mobileOffsets = [
+      { selector: '.principle-latest-tech',    x: -44, y: 0,  rotation: -1.5 },
+      { selector: '.principle-responsiveness', x: 0,   y: -32, rotation: 1 },
+      { selector: '.principle-beautiful-ux',   x: 44,  y: 0,  rotation: 1.5 },
+      { selector: '.principle-performance',    x: -38, y: 34, rotation: -1.5 },
+      { selector: '.principle-beautiful-ui',   x: 38,  y: 34, rotation: 1.5 }
+    ];
+
+    mobileOffsets.forEach(({ selector, x, y, rotation }) => {
+      const card = principlesSection.querySelector(selector);
+      if (!card) return;
+      mobileTweens.push(
+        gsap.fromTo(
+          card,
+          { x, y, rotation, scale: 0.96, opacity: 0 },
+          {
+            x: 0,
+            y: 0,
+            rotation: 0,
+            scale: 1,
+            opacity: 1,
+            ease: 'power2.out',
+            scrollTrigger: {
+              trigger: card,
+              start: 'top 95%',
+              end: 'top 62%',
+              scrub: 0.8,
+              invalidateOnRefresh: true
+            }
+          }
+        )
+      );
+    });
+
+    return () => {
+      mobileTweens.forEach((tw) => tw.kill());
+      gsap.set(principleCards, { clearProps: 'transform,opacity' });
+    };
+  });
 
   // Interactive 3D Layer (operates strictly on .principle-card-inner & children
   // so it never conflicts with the ScrollTrigger assembly on .principle-card)
@@ -645,6 +677,24 @@ if (techOrbs.length > 0) {
 
   techMedia.add('(max-width: 768px)', () => {
     gsap.set(techOrbs, { clearProps: 'transform,opacity' });
+    const touchHandlers = [];
+    techOrbs.forEach((orb) => {
+      const onStart = () => {
+        gsap.to(orb, { scale: 0.94, duration: 0.14, ease: 'power2.out', overwrite: 'auto' });
+      };
+      const onEnd = () => {
+        gsap.to(orb, { scale: 1, duration: 0.45, ease: 'elastic.out(1, 0.45)', overwrite: 'auto' });
+      };
+      orb.addEventListener('touchstart', onStart, { passive: true });
+      orb.addEventListener('touchend', onEnd, { passive: true });
+      orb.addEventListener('touchcancel', onEnd, { passive: true });
+      touchHandlers.push(() => {
+        orb.removeEventListener('touchstart', onStart);
+        orb.removeEventListener('touchend', onEnd);
+        orb.removeEventListener('touchcancel', onEnd);
+      });
+    });
+    return () => touchHandlers.forEach((fn) => fn());
   });
 }
 
@@ -958,6 +1008,17 @@ if(bigCta) {
     
     document.body.classList.remove('cursor-hover');
   });
+
+  // Mobile touch press feedback
+  bigCta.addEventListener('touchstart', () => {
+    gsap.to(bigCta, { scale: 0.96, duration: 0.14, ease: 'power2.out', overwrite: 'auto' });
+  }, { passive: true });
+  bigCta.addEventListener('touchend', () => {
+    gsap.to(bigCta, { scale: 1, duration: 0.45, ease: 'elastic.out(1, 0.45)', overwrite: 'auto' });
+  }, { passive: true });
+  bigCta.addEventListener('touchcancel', () => {
+    gsap.to(bigCta, { scale: 1, duration: 0.3, ease: 'power2.out', overwrite: 'auto' });
+  }, { passive: true });
 }
 
 // --- Additional: Enhanced Journey (Experience) & "Let's Talk" animations ---
@@ -1172,15 +1233,20 @@ setInterval(updateTimeAndDate, 1000);
     });
   }
 
-  // Mobile / keyboard tap interaction
-  greeting.addEventListener('click', () => {
-    if (!hasFinePointer) {
+  // Touch & hybrid tap support: works on phones, tablets, and touch-emulated browsers
+  let lastPointerType = hasFinePointer ? 'mouse' : 'touch';
+  greeting.addEventListener('pointerdown', (e) => {
+    if (e.pointerType) lastPointerType = e.pointerType;
+  }, { passive: true });
+
+  greeting.addEventListener('click', (e) => {
+    if (lastPointerType === 'touch' || !hasFinePointer || e.detail === 0) {
       clearTimeout(tapResetTimer);
       if (isExpanded) {
         collapseHello();
       } else {
         expandHello();
-        tapResetTimer = setTimeout(collapseHello, 1600);
+        tapResetTimer = setTimeout(collapseHello, 1800);
       }
     }
   });
@@ -1428,6 +1494,7 @@ setInterval(updateTimeAndDate, 1000);
   }
 
   heroTitle.addEventListener('pointermove', (e) => {
+    if (e.target && e.target.closest && e.target.closest('#sound-toggle')) return;
     if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
       const idx = getLetterIndexAtPoint(e.clientX, e.clientY);
       if (idx >= 0) applyLetterWave(idx);
@@ -1436,8 +1503,9 @@ setInterval(updateTimeAndDate, 1000);
 
   heroTitle.addEventListener('pointerleave', resetAllLetters);
 
-  // Touch support: drag or tap across letters
+  // Touch support: drag or tap across letters (never hijack taps on the speaker button)
   heroTitle.addEventListener('touchstart', (e) => {
+    if (e.target && e.target.closest && e.target.closest('#sound-toggle')) return;
     const touch = e.touches[0];
     if (!touch) return;
     const idx = getLetterIndexAtPoint(touch.clientX, touch.clientY);
@@ -1445,6 +1513,7 @@ setInterval(updateTimeAndDate, 1000);
   }, { passive: true });
 
   heroTitle.addEventListener('touchmove', (e) => {
+    if (e.target && e.target.closest && e.target.closest('#sound-toggle')) return;
     const touch = e.touches[0];
     if (!touch) return;
     const idx = getLetterIndexAtPoint(touch.clientX, touch.clientY);

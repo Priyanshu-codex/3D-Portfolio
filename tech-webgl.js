@@ -20,7 +20,9 @@ if (techContainer && typeof THREE !== 'undefined') {
     // Make it responsive to its container, not the full window
     const width = Math.max(1, techContainer.clientWidth);
     const height = Math.max(1, techContainer.clientHeight);
-    const pixelRatio = Math.min(window.devicePixelRatio, 2);
+    const isTouchDevice = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+    const getTechPixelRatio = () => Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.5 : 2);
+    const pixelRatio = getTechPixelRatio();
     techRenderer.setSize(width, height);
     techRenderer.setPixelRatio(pixelRatio);
     techContainer.appendChild(techRenderer.domElement);
@@ -109,12 +111,19 @@ if (techContainer && typeof THREE !== 'undefined') {
     let techMouseX = 0;
     let techMouseY = 0;
 
-    // Track absolute mouse pos formatted to WebGL space tracking
-    window.addEventListener('mousemove', (e) => {
-      techMouseX = e.clientX / window.innerWidth;
-      techMouseY = 1.0 - (e.clientY / window.innerHeight);
+    // Track absolute mouse & touch pos formatted to WebGL space
+    const updateTechPointer = (clientX, clientY) => {
+      techMouseX = clientX / Math.max(1, window.innerWidth);
+      techMouseY = 1.0 - (clientY / Math.max(1, window.innerHeight));
       uniforms.u_mouse.value.x += (techMouseX - uniforms.u_mouse.value.x) * 0.1;
       uniforms.u_mouse.value.y += (techMouseY - uniforms.u_mouse.value.y) * 0.1;
+    };
+    window.addEventListener('mousemove', (e) => {
+      updateTechPointer(e.clientX, e.clientY);
+    }, { passive: true });
+    window.addEventListener('touchmove', (e) => {
+      const t = e.touches[0];
+      if (t) updateTechPointer(t.clientX, t.clientY);
     }, { passive: true });
 
     let isVisible = true;
@@ -164,16 +173,18 @@ if (techContainer && typeof THREE !== 'undefined') {
       }
     });
 
-    window.addEventListener('resize', () => {
+    const handleTechResize = () => {
       const newWidth = techContainer.clientWidth;
       const newHeight = techContainer.clientHeight;
       if (newWidth <= 0 || newHeight <= 0) return;
-      const currentPixelRatio = Math.min(window.devicePixelRatio, 2);
+      const currentPixelRatio = getTechPixelRatio();
       techRenderer.setSize(newWidth, newHeight);
       techRenderer.setPixelRatio(currentPixelRatio);
       uniforms.u_resolution.value.x = newWidth * currentPixelRatio;
       uniforms.u_resolution.value.y = newHeight * currentPixelRatio;
       if (prefersReducedMotion) techRenderer.render(techScene, techCamera);
-    });
+    };
+    window.addEventListener('resize', handleTechResize, { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(handleTechResize, 220), { passive: true });
   }
 }
