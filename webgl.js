@@ -1,327 +1,593 @@
-// webgl.js
-const container = document.getElementById('webgl-container');
+/**
+ * Optimized Fixed Background WebGL Scene
+ * - Pass 1: Interactive liquid water shader (adaptive offscreen RenderTarget scaling on medium/low tiers)
+ * - Pass 2: 100% GPU vertex-displaced wireframe wave terrain (zero per-frame CPU vertex loops)
+ * - Handles adaptive performance tiers, context loss/restoration, visibility pause, occlusion pause,
+ *   reduced motion, proper disposal, and graceful CSS fallback.
+ */
+(function () {
+  'use strict';
 
-if (container && typeof THREE !== 'undefined') {
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  } catch (err) {
-    console.warn('WebGL background unavailable:', err);
+  var container = document.getElementById('webgl-container');
+  if (!container) return;
+
+  var perf = window.PortfolioPerf || null;
+  var getSettings = function () {
+    if (perf) return perf.getSettings();
+    var isTouch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return {
+      tier: reduced ? 'low' : (isTouch ? 'medium' : 'high'),
+      effectiveMaxDPR: Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2),
+      waterScale: isTouch ? 0.65 : 1.0,
+      waterHighPrecision: true,
+      waterMaxRipples: isTouch ? 8 : 12,
+      waterOctaves: isTouch ? 3 : 4,
+      waterTargetFPS: reduced ? 30 : 60,
+      wireframeSegments: isTouch ? 44 : 64,
+      prefersReducedMotion: reduced,
+      webglSupported: true
+    };
+  };
+
+  function enableFallback() {
+    container.classList.add('webgl-fallback');
+    document.documentElement.setAttribute('data-webgl', 'fallback');
   }
 
-  if (renderer) {
-    // Basic Setup
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x090514, 0.002); // matches existing scene setup
+  if (typeof THREE === 'undefined') {
+    enableFallback();
+    return;
+  }
 
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.z = 100;
-    camera.position.y = 20;
-
-    const isTouchDevice = window.matchMedia('(hover: none), (pointer: coarse)').matches;
-    const getMaxPixelRatio = () => Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.5 : 2);
-
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(getMaxPixelRatio());
-    renderer.autoClear = false;
-    container.appendChild(renderer.domElement);
-
-    // ── Interactive Liquid Water Shader Layer (same WebGL context & RAF loop) ──
-    const MAX_RIPPLES = 12;
-    const rippleUniforms = [];
-    for (let i = 0; i < MAX_RIPPLES; i++) {
-      rippleUniforms.push(new THREE.Vector4(-10, -10, -100, 0));
+  // Defer WebGL context creation until after first paint so Hero text (LCP) renders immediately
+  function bootScene() {
+    var settings = getSettings();
+    var renderer = null;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        antialias: settings.tier === 'high',
+        powerPreference: settings.tier === 'low' ? 'low-power' : 'default',
+        stencil: false
+      });
+    } catch (err) {
+      console.warn('WebGL background unavailable, using CSS fallback:', err);
+      enableFallback();
+      return;
     }
 
-    const waterScene = new THREE.Scene();
-    const waterCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    // Inspect the actual WebGL context once (avoids throwaway probe context!)
+    if (perf && typeof perf.attachGL === 'function') {
+      perf.attachGL(renderer.getContext());
+      settings = getSettings();
+    }
 
-    const waterUniforms = {
-      u_time: { value: 0 },
-      u_resolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
-      u_ripples: { value: rippleUniforms },
-      u_pointer: { value: new THREE.Vector2(0.5, 0.5) },
-      u_pointerVel: { value: new THREE.Vector2(0, 0) }
-    };
+    var canvas = renderer.domElement;
+    renderer.autoClear = false;
+    container.appendChild(canvas);
 
-    const waterMaterial = new THREE.ShaderMaterial({
-      uniforms: waterUniforms,
-      depthWrite: false,
-      depthTest: false,
-      transparent: true,
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = vec4(position.xy, 0.0, 1.0);
-        }
-      `,
-      fragmentShader: `
-        precision highp float;
-        uniform float u_time;
-        uniform vec2 u_resolution;
-        uniform vec4 u_ripples[${MAX_RIPPLES}];
-        uniform vec2 u_pointer;
-        uniform vec2 u_pointerVel;
-        varying vec2 vUv;
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(
+    75,
+    Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
+    0.1,
+    1000
+  );
+  camera.position.set(0, 20, 100);
 
-        // Smooth ambient multi-directional water height + interactive ripple superposition
-        float waterHeight(vec2 uv, float aspect) {
-          vec2 p = vec2(uv.x * aspect, uv.y);
+  // ── Pass 1: Interactive Liquid Water Shader ──
+  var MAX_RIPPLES = 12;
+  var rippleUniforms = [];
+  for (var i = 0; i < MAX_RIPPLES; i++) {
+    rippleUniforms.push(new THREE.Vector4(-10, -10, -100, 0));
+  }
 
-          // Slow, organic ambient liquid flow (subtle white/silver water surface)
-          float h = 0.0;
-          h += sin(p.x * 3.1 + u_time * 0.42 + cos(p.y * 2.4 - u_time * 0.28) * 1.15) * 0.016;
-          h += sin(p.y * 4.2 - u_time * 0.36 + sin(p.x * 2.8 + u_time * 0.22) * 0.9) * 0.013;
-          h += cos((p.x + p.y) * 5.8 + u_time * 0.55) * 0.006;
-          h += sin((p.x * 0.7 - p.y * 1.3) * 8.5 - u_time * 0.48) * 0.003;
+  var waterScene = new THREE.Scene();
+  var waterCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-          // Subtle directional wake right around active pointer movement
-          vec2 dp = vec2((uv.x - u_pointer.x) * aspect, uv.y - u_pointer.y);
-          float dPtr = length(dp);
-          float speed = clamp(length(u_pointerVel), 0.0, 1.5);
-          if (speed > 0.001) {
-            vec2 dir = normalize(u_pointerVel + vec2(0.0001));
-            float aligned = dot(dp, dir);
-            h += sin(dPtr * 36.0 - u_time * 7.5 + aligned * 12.0) * exp(-dPtr * 7.5) * speed * 0.032;
-          }
+  var waterUniforms = {
+    u_time: { value: 0 },
+    u_resolution: { value: new THREE.Vector2(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)) },
+    u_ripples: { value: rippleUniforms },
+    u_pointer: { value: new THREE.Vector2(0.5, 0.5) },
+    u_pointerVel: { value: new THREE.Vector2(0, 0) },
+    u_octaves: { value: settings.waterOctaves },
+    u_maxRipples: { value: settings.waterMaxRipples },
+    u_hasRipples: { value: 0.0 }
+  };
 
-          // Expanding circular ripples from mouse moves, clicks, and touch interactions
-          for (int i = 0; i < ${MAX_RIPPLES}; i++) {
-            vec4 r = u_ripples[i];
-            float age = u_time - r.z;
-            if (age > 0.0 && age < 4.5 && r.w > 0.001) {
-              vec2 dVec = vec2((uv.x - r.x) * aspect, uv.y - r.y);
-              float dist = length(dVec);
-              float radius = age * 0.36;
-              float band = dist - radius;
+  var waterMaterial = new THREE.ShaderMaterial({
+    uniforms: waterUniforms,
+    depthWrite: false,
+    depthTest: false,
+    transparent: false,
+    vertexShader: [
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vUv = uv;',
+      '  gl_Position = vec4(position.xy, 0.0, 1.0);',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+      'precision highp float;',
+      '#else',
+      'precision mediump float;',
+      '#endif',
+      'uniform float u_time;',
+      'uniform vec2 u_resolution;',
+      'uniform vec4 u_ripples[' + MAX_RIPPLES + '];',
+      'uniform vec2 u_pointer;',
+      'uniform vec2 u_pointerVel;',
+      'uniform float u_octaves;',
+      'uniform float u_maxRipples;',
+      'uniform float u_hasRipples;',
+      'varying vec2 vUv;',
 
-              // Wave packet envelope with fluid damping over distance and time
-              float envelope = exp(-band * band * 75.0) * exp(-age * 1.15) * exp(-dist * 1.2);
-              float ring = sin(band * 48.0) * envelope;
+      'float waterHeight(vec2 uv, float aspect) {',
+      '  vec2 p = vec2(uv.x * aspect, uv.y);',
+      '  float h = sin(p.x * 3.1 + u_time * 0.42 + cos(p.y * 2.4 - u_time * 0.28) * 1.15) * 0.016;',
+      '  h += sin(p.y * 4.2 - u_time * 0.36 + sin(p.x * 2.8 + u_time * 0.22) * 0.9) * 0.013;',
+      '  if (u_octaves >= 3.0) {',
+      '    h += cos((p.x + p.y) * 5.8 + u_time * 0.55) * 0.006;',
+      '  }',
+      '  if (u_octaves >= 4.0) {',
+      '    h += sin((p.x * 0.7 - p.y * 1.3) * 8.5 - u_time * 0.48) * 0.003;',
+      '  }',
 
-              // Secondary trailing harmonic for crisp liquid realism
-              float trail = sin((band + 0.045) * 32.0) * exp(-(band + 0.045) * (band + 0.045) * 42.0) * exp(-age * 1.35) * 0.45;
-              h += (ring + trail) * r.w * 0.055;
-            }
-          }
+      '  float speed = clamp(length(u_pointerVel), 0.0, 1.5);',
+      '  if (speed > 0.004) {',
+      '    vec2 dp = vec2((uv.x - u_pointer.x) * aspect, uv.y - u_pointer.y);',
+      '    float dPtr = length(dp);',
+      '    if (dPtr < 0.65) {',
+      '      vec2 dir = u_pointerVel / max(0.0001, length(u_pointerVel));',
+      '      float aligned = dot(dp, dir);',
+      '      h += sin(dPtr * 36.0 - u_time * 7.5 + aligned * 12.0) * exp(-dPtr * 7.5) * speed * 0.032;',
+      '    }',
+      '  }',
 
-          return h;
-        }
+      '  if (u_hasRipples > 0.5) {',
+      '    for (int i = 0; i < ' + MAX_RIPPLES + '; i++) {',
+      '      if (float(i) >= u_maxRipples) break;',
+      '      vec4 r = u_ripples[i];',
+      '      float age = u_time - r.z;',
+      '      if (age > 0.0 && age < 4.2 && r.w > 0.001) {',
+      '        vec2 dVec = vec2((uv.x - r.x) * aspect, uv.y - r.y);',
+      '        float dist = length(dVec);',
+      '        float radius = age * 0.36;',
+      '        float band = dist - radius;',
+      '        if (abs(band) < 0.45) {',
+      '          float fade = exp(-age * 1.15) * exp(-dist * 1.2);',
+      '          float envelope = exp(-band * band * 75.0) * fade;',
+      '          float ring = sin(band * 48.0) * envelope;',
+      '          float trail = 0.0;',
+      '          if (u_octaves >= 3.0) {',
+      '            float b2 = band + 0.045;',
+      '            trail = sin(b2 * 32.0) * exp(-b2 * b2 * 42.0) * exp(-age * 1.35) * 0.45;',
+      '          }',
+      '          h += (ring + trail) * r.w * 0.055;',
+      '        }',
+      '      }',
+      '    }',
+      '  }',
+      '  return h;',
+      '}',
 
-        void main() {
-          float aspect = u_resolution.x / max(1.0, u_resolution.y);
-          vec2 eps = vec2(1.5 / max(1.0, u_resolution.x), 1.5 / max(1.0, u_resolution.y));
+      'void main() {',
+      '  float aspect = u_resolution.x / max(1.0, u_resolution.y);',
+      '  vec2 eps = vec2(1.5 / max(1.0, u_resolution.x), 1.5 / max(1.0, u_resolution.y));',
+      '  float hC = waterHeight(vUv, aspect);',
+      '  float hR = waterHeight(vUv + vec2(eps.x, 0.0), aspect);',
+      '  float hU = waterHeight(vUv + vec2(0.0, eps.y), aspect);',
 
-          // Finite-difference surface normal for crisp refraction & silver specular highlights
-          float hC = waterHeight(vUv, aspect);
-          float hR = waterHeight(vUv + vec2(eps.x, 0.0), aspect);
-          float hU = waterHeight(vUv + vec2(0.0, eps.y), aspect);
+      '  vec3 normal = normalize(vec3((hC - hR) * 38.0, (hC - hU) * 38.0, 1.0));',
+      '  vec3 light1 = normalize(vec3(-0.45, 0.65, 1.0));',
+      '  vec3 light2 = normalize(vec3(0.55, -0.35, 0.9));',
+      '  vec3 viewDir = vec3(0.0, 0.0, 1.0);',
 
-          vec3 normal = normalize(vec3((hC - hR) * 38.0, (hC - hU) * 38.0, 1.0));
+      '  float diff1 = max(dot(normal, light1), 0.0);',
+      '  float spec1 = pow(max(dot(reflect(-light1, normal), viewDir), 0.0), 42.0);',
+      '  float spec2 = (u_octaves >= 3.0) ? pow(max(dot(reflect(-light2, normal), viewDir), 0.0), 28.0) : 0.0;',
 
-          // Subtle refracted studio light directions (clear water over bright white floor)
-          vec3 light1 = normalize(vec3(-0.45, 0.65, 1.0));
-          vec3 light2 = normalize(vec3(0.55, -0.35, 0.9));
-          vec3 viewDir = vec3(0.0, 0.0, 1.0);
+      '  float slopeMag = length(normal.xy);',
+      '  float caustic = smoothstep(0.02, 0.36, slopeMag) * 0.085;',
+      '  float tint = clamp((diff1 - 0.72) * 0.35 + hC * 1.6, -0.08, 0.09);',
 
-          float diff1 = max(dot(normal, light1), 0.0);
-          float spec1 = pow(max(dot(reflect(-light1, normal), viewDir), 0.0), 42.0);
-          float spec2 = pow(max(dot(reflect(-light2, normal), viewDir), 0.0), 28.0);
+      '  vec3 baseWhite = vec3(0.961, 0.961, 0.961);',
+      '  vec3 silverShadow = vec3(0.845, 0.858, 0.875);',
+      '  vec3 pearlHighlight = vec3(1.0, 1.0, 1.0);',
 
-          // Soft silver-grey refraction shading on wave troughs & bright pearl crests
-          float slopeMag = length(normal.xy);
-          float caustic = smoothstep(0.02, 0.36, slopeMag) * 0.085;
-          float tint = clamp((diff1 - 0.72) * 0.35 + hC * 1.6, -0.08, 0.09);
+      '  vec3 color = mix(baseWhite, silverShadow, clamp(caustic - tint * 0.55, 0.0, 0.55));',
+      '  color = mix(color, pearlHighlight, clamp(spec1 * 0.85 + spec2 * 0.45 + max(tint, 0.0) * 1.5, 0.0, 0.92));',
+      '  gl_FragColor = vec4(color, 1.0);',
+      '}'
+    ].join('\n')
+  });
 
-          vec3 baseWhite = vec3(0.961, 0.961, 0.961); // matches #f5f5f5
-          vec3 silverShadow = vec3(0.845, 0.858, 0.875);
-          vec3 pearlHighlight = vec3(1.0, 1.0, 1.0);
+  var quadGeo = new THREE.PlaneGeometry(2, 2);
+  var waterQuad = new THREE.Mesh(quadGeo, waterMaterial);
+  waterScene.add(waterQuad);
 
-          vec3 color = mix(baseWhite, silverShadow, clamp(caustic - tint * 0.55, 0.0, 0.55));
-          color = mix(color, pearlHighlight, clamp(spec1 * 0.85 + spec2 * 0.45 + max(tint, 0.0) * 1.5, 0.0, 0.92));
+  // Offscreen scaled blit pass for medium/low tiers (massive fragment-shader savings)
+  var blitScene = new THREE.Scene();
+  var blitUniforms = { tDiffuse: { value: null } };
+  var blitMaterial = new THREE.ShaderMaterial({
+    uniforms: blitUniforms,
+    depthWrite: false,
+    depthTest: false,
+    vertexShader: [
+      'varying vec2 vUv;',
+      'void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
+    ].join('\n'),
+    fragmentShader: [
+      'precision mediump float;',
+      'uniform sampler2D tDiffuse;',
+      'varying vec2 vUv;',
+      'void main() { gl_FragColor = texture2D(tDiffuse, vUv); }'
+    ].join('\n')
+  });
+  var blitQuad = new THREE.Mesh(quadGeo, blitMaterial);
+  blitScene.add(blitQuad);
 
-          gl_FragColor = vec4(color, 1.0);
-        }
-      `
+  var waterTarget = null;
+  var waterTargetW = 0;
+  var waterTargetH = 0;
+
+  function ensureWaterTarget(viewW, viewH, dpr, scale) {
+    if (scale >= 0.99) {
+      if (waterTarget) {
+        waterTarget.dispose();
+        waterTarget = null;
+        blitUniforms.tDiffuse.value = null;
+      }
+      return;
+    }
+    var targetW = Math.max(64, Math.round(viewW * dpr * scale));
+    var targetH = Math.max(64, Math.round(viewH * dpr * scale));
+    if (waterTarget && waterTargetW === targetW && waterTargetH === targetH) return;
+    if (waterTarget) waterTarget.dispose();
+    waterTargetW = targetW;
+    waterTargetH = targetH;
+    waterTarget = new THREE.WebGLRenderTarget(targetW, targetH, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+      stencilBuffer: false
     });
+    blitUniforms.tDiffuse.value = waterTarget.texture;
+  }
 
-    const waterQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), waterMaterial);
-    waterScene.add(waterQuad);
+  // ── Pass 2: GPU-Driven Wireframe Liquid Topology ──
+  var terrainUniforms = {
+    u_time: { value: 0 },
+    u_color: { value: new THREE.Color(0x00d9f5) },
+    u_emissive: { value: new THREE.Color(0x7c3aed) },
+    u_opacity: { value: 0.25 }
+  };
 
-    // Ripple emitter state (ring buffer)
-    let rippleIndex = 0;
-    let lastRippleTime = 0;
-    let lastPtrX = 0.5;
-    let lastPtrY = 0.5;
-    let ptrInitialized = false;
+  var terrainMaterial = new THREE.ShaderMaterial({
+    uniforms: terrainUniforms,
+    wireframe: true,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: [
+      'uniform float u_time;',
+      'varying float vCrest;',
+      'varying float vFog;',
+      'void main() {',
+      '  vec3 pos = position;',
+      '  float z =',
+      '    sin(pos.x * 0.05 + u_time * 0.5) * 5.0 +',
+      '    cos(pos.y * 0.05 + u_time * 0.3) * 5.0 +',
+      '    sin((pos.x + pos.y) * 0.02 + u_time * 0.8) * 3.0;',
+      '  pos.z += z;',
+      '  vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);',
+      '  float dist = -mvPosition.z;',
+      '  vFog = clamp(1.0 - exp(-pow(dist * 0.0028, 2.0)), 0.0, 0.72);',
+      '  vCrest = clamp((z + 13.0) / 26.0, 0.0, 1.0);',
+      '  gl_Position = projectionMatrix * mvPosition;',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'precision mediump float;',
+      'uniform vec3 u_color;',
+      'uniform vec3 u_emissive;',
+      'uniform float u_opacity;',
+      'varying float vCrest;',
+      'varying float vFog;',
+      'void main() {',
+      '  vec3 col = mix(u_color, u_emissive, (1.0 - vCrest) * 0.45 + vFog * 0.35);',
+      '  float alpha = u_opacity * (1.0 - vFog * 0.55);',
+      '  gl_FragColor = vec4(col, alpha);',
+      '}'
+    ].join('\n')
+  });
 
-    const addRipple = (normX, normY, strength) => {
-      rippleUniforms[rippleIndex].set(normX, normY, waterUniforms.u_time.value, strength);
-      rippleIndex = (rippleIndex + 1) % MAX_RIPPLES;
-    };
+  var currentSegments = settings.wireframeSegments || 48;
+  var terrainGeo = new THREE.PlaneGeometry(400, 400, currentSegments, currentSegments);
+  var plane = new THREE.Mesh(terrainGeo, terrainMaterial);
+  plane.rotation.x = -Math.PI / 2;
+  scene.add(plane);
 
-    const handlePointerMove = (clientX, clientY, isTouch) => {
-      const nx = clientX / Math.max(1, window.innerWidth);
-      const ny = 1.0 - clientY / Math.max(1, window.innerHeight);
+  function rebuildTerrainGeometry(nextSegments) {
+    if (nextSegments === currentSegments) return;
+    currentSegments = nextSegments;
+    var nextGeo = new THREE.PlaneGeometry(400, 400, nextSegments, nextSegments);
+    plane.geometry = nextGeo;
+    terrainGeo.dispose();
+    terrainGeo = nextGeo;
+  }
 
-      if (!ptrInitialized) {
-        ptrInitialized = true;
-        lastPtrX = nx;
-        lastPtrY = ny;
-      }
+  // ── Ripple Pointer State (ring buffer, zero per-frame allocations) ──
+  var rippleIndex = 0;
+  var lastRippleTime = -1;
+  var lastPtrX = 0.5;
+  var lastPtrY = 0.5;
+  var ptrInitialized = false;
+  var elapsed = 0;
 
-      const vx = (nx - lastPtrX) * 16.0;
-      const vy = (ny - lastPtrY) * 16.0;
-      const speed = Math.hypot(vx, vy);
+  function addRipple(normX, normY, strength) {
+    rippleUniforms[rippleIndex].set(normX, normY, elapsed, strength);
+    rippleIndex = (rippleIndex + 1) % MAX_RIPPLES;
+  }
 
-      waterUniforms.u_pointer.value.set(nx, ny);
-      waterUniforms.u_pointerVel.value.set(
-        waterUniforms.u_pointerVel.value.x * 0.6 + vx * 0.4,
-        waterUniforms.u_pointerVel.value.y * 0.6 + vy * 0.4
-      );
+  function handlePointerMove(clientX, clientY, isTouch) {
+    var w = Math.max(1, window.innerWidth);
+    var h = Math.max(1, window.innerHeight);
+    var nx = clientX / w;
+    var ny = 1.0 - clientY / h;
 
-      const now = waterUniforms.u_time.value;
-      const minInterval = isTouch ? 0.075 : 0.065;
-      if (speed > 0.035 && now - lastRippleTime > minInterval) {
-        addRipple(nx, ny, Math.min(1.0, 0.35 + speed * 0.55));
-        lastRippleTime = now;
-      }
-
+    if (!ptrInitialized) {
+      ptrInitialized = true;
       lastPtrX = nx;
       lastPtrY = ny;
-    };
-
-    if (!prefersReducedMotion) {
-      window.addEventListener('pointermove', (e) => {
-        // Avoid double-emitting ripples on mobile browsers that also fire touchmove
-        if (e.pointerType === 'touch') return;
-        handlePointerMove(e.clientX, e.clientY, false);
-      }, { passive: true });
-
-      window.addEventListener('pointerdown', (e) => {
-        const nx = e.clientX / Math.max(1, window.innerWidth);
-        const ny = 1.0 - e.clientY / Math.max(1, window.innerHeight);
-        addRipple(nx, ny, 1.35);
-      }, { passive: true });
-
-      window.addEventListener('touchmove', (e) => {
-        const t = e.touches[0];
-        if (t) handlePointerMove(t.clientX, t.clientY, true);
-      }, { passive: true });
     }
 
-    // Geometry & Material
-    // We'll create a wireframe/solid hybrid plane to simulate a data/liquid topology
-    const geometry = new THREE.PlaneGeometry(400, 400, 64, 64);
+    var vx = (nx - lastPtrX) * 16.0;
+    var vy = (ny - lastPtrY) * 16.0;
+    var speed = Math.hypot(vx, vy);
 
-    // Soft gradient-like material
-    const material = new THREE.MeshStandardMaterial({
-      color: 0x00f0ff,
-      wireframe: true,
-      wireframeLinewidth: 1,
-      emissive: 0x8800ff,
-      emissiveIntensity: 0.6,
-      transparent: true,
-      opacity: 0.25,
-    });
+    waterUniforms.u_pointer.value.set(nx, ny);
+    waterUniforms.u_pointerVel.value.set(
+      waterUniforms.u_pointerVel.value.x * 0.6 + vx * 0.4,
+      waterUniforms.u_pointerVel.value.y * 0.6 + vy * 0.4
+    );
 
-    const plane = new THREE.Mesh(geometry, material);
-    plane.rotation.x = -Math.PI / 2;
-    scene.add(plane);
-
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
-    scene.add(ambientLight);
-
-    const pointLight = new THREE.PointLight(0xffffff, 1);
-    pointLight.position.set(0, 50, 0);
-    scene.add(pointLight);
-
-    // Animation / Vertex Displacement Logic
-    const clock = new THREE.Clock();
-    const positionAttribute = geometry.attributes.position;
-
-    // Interacting with scroll
-    let scrollY = window.scrollY;
-    window.addEventListener('scroll', () => {
-      scrollY = window.scrollY;
-    }, { passive: true });
-
-    let rafId = null;
-
-    function renderFrame(elapsedTime) {
-      // Animate vertices (Liquid Wave Effect)
-      for (let i = 0; i < positionAttribute.count; i++) {
-        const x = positionAttribute.getX(i);
-        const y = positionAttribute.getY(i);
-
-        // Create a complex wave using sine and cosine functions
-        const z =
-          Math.sin(x * 0.05 + elapsedTime * 0.5) * 5 +
-          Math.cos(y * 0.05 + elapsedTime * 0.3) * 5 +
-          Math.sin((x + y) * 0.02 + elapsedTime * 0.8) * 3;
-
-        positionAttribute.setZ(i, z);
-      }
-
-      positionAttribute.needsUpdate = true;
-
-      // React to scroll: slightly move the plane and rotate based on scroll
-      plane.position.y = -20 + scrollY * 0.01;
-      camera.position.z = 100 - scrollY * 0.01;
-
-      // Update liquid water uniform clock & damp pointer wake smoothly
-      waterUniforms.u_time.value = elapsedTime;
-      waterUniforms.u_pointerVel.value.multiplyScalar(0.92);
-
-      // Rotate slowly over time
-      plane.rotation.z = elapsedTime * 0.05;
-
-      // Pass 1: Clear white/silver liquid water surface; Pass 2: Existing 3D wireframe terrain
-      renderer.clear();
-      renderer.render(waterScene, waterCamera);
-      renderer.clearDepth();
-      renderer.render(scene, camera);
+    var minInterval = isTouch ? 0.085 : 0.065;
+    if (speed > 0.035 && elapsed - lastRippleTime > minInterval) {
+      addRipple(nx, ny, Math.min(1.0, 0.35 + speed * 0.55));
+      lastRippleTime = elapsed;
     }
 
-    // Render Loop
-    function animate() {
-      if (document.hidden) {
-        rafId = null;
-        return;
-      }
-      rafId = requestAnimationFrame(animate);
-      renderFrame(clock.getElapsedTime());
-    }
-
-    if (prefersReducedMotion) {
-      renderFrame(0);
-    } else {
-      animate();
-    }
-
-    document.addEventListener('visibilitychange', () => {
-      if (prefersReducedMotion) return;
-      if (document.hidden && rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      } else if (!document.hidden && !rafId) {
-        animate();
-      }
-    });
-
-    // Handle Resize & mobile orientation changes
-    const handleResize = () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(getMaxPixelRatio());
-      waterUniforms.u_resolution.value.set(window.innerWidth, window.innerHeight);
-      if (prefersReducedMotion) renderFrame(0);
-    };
-    window.addEventListener('resize', handleResize, { passive: true });
-    window.addEventListener('orientationchange', () => setTimeout(handleResize, 220), { passive: true });
+    lastPtrX = nx;
+    lastPtrY = ny;
   }
-}
+
+  var onPointerMove = function (e) {
+    if (settings.prefersReducedMotion || e.pointerType === 'touch') return;
+    handlePointerMove(e.clientX, e.clientY, false);
+  };
+  var onPointerDown = function (e) {
+    if (settings.prefersReducedMotion) return;
+    var nx = e.clientX / Math.max(1, window.innerWidth);
+    var ny = 1.0 - e.clientY / Math.max(1, window.innerHeight);
+    addRipple(nx, ny, 1.35);
+    lastRippleTime = elapsed;
+  };
+  var onTouchMove = function (e) {
+    if (settings.prefersReducedMotion) return;
+    var t = e.touches[0];
+    if (t) handlePointerMove(t.clientX, t.clientY, true);
+  };
+
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('pointerdown', onPointerDown, { passive: true });
+  window.addEventListener('touchmove', onTouchMove, { passive: true });
+
+  var scrollY = window.scrollY;
+  var onScroll = function () {
+    scrollY = window.scrollY;
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  // ── Sizing & Adaptive Updates ──
+  function applySizeAndQuality() {
+    settings = getSettings();
+    var w = Math.max(1, window.innerWidth);
+    var h = Math.max(1, window.innerHeight);
+    var dpr = settings.effectiveMaxDPR || 1;
+
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, true);
+
+    var scale = settings.waterScale || 1.0;
+    waterUniforms.u_resolution.value.set(w * dpr * scale, h * dpr * scale);
+    waterUniforms.u_octaves.value = settings.waterOctaves || 3;
+    waterUniforms.u_maxRipples.value = settings.waterMaxRipples || 8;
+
+    ensureWaterTarget(w, h, dpr, scale);
+    rebuildTerrainGeometry(settings.wireframeSegments || 48);
+
+    if (settings.prefersReducedMotion) renderFrame(0.016);
+  }
+
+  applySizeAndQuality();
+
+  // ── Rendering Loop (delta-time + FPS throttle + pause on hidden / occluded) ──
+  var rafId = null;
+  var contextLost = false;
+  var isOccluded = false;
+  var lastFrameTime = performance.now();
+  var lastRenderTime = lastFrameTime;
+
+  function renderFrame(dtSec) {
+    if (contextLost) return;
+    elapsed += dtSec;
+
+    plane.position.y = -20 + scrollY * 0.01;
+    camera.position.z = 100 - scrollY * 0.01;
+    plane.rotation.z = elapsed * 0.05;
+
+    waterUniforms.u_time.value = elapsed;
+    terrainUniforms.u_time.value = elapsed;
+
+    // Fast path: skip the 12-iteration ripple loop completely when no ripple is active
+    waterUniforms.u_hasRipples.value = (lastRippleTime >= 0 && (elapsed - lastRippleTime) < 4.4) ? 1.0 : 0.0;
+
+    // Frame-rate-independent pointer wake damping
+    var damp = Math.pow(0.92, Math.min(dtSec * 60, 4));
+    waterUniforms.u_pointerVel.value.multiplyScalar(damp);
+
+    if (waterTarget) {
+      renderer.setRenderTarget(waterTarget);
+      renderer.render(waterScene, waterCamera);
+      renderer.setRenderTarget(null);
+      renderer.render(blitScene, waterCamera);
+    } else {
+      renderer.setRenderTarget(null);
+      renderer.render(waterScene, waterCamera);
+    }
+
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+  }
+
+  function animate(now) {
+    if (document.hidden || isOccluded || contextLost || settings.prefersReducedMotion) {
+      rafId = null;
+      return;
+    }
+    rafId = requestAnimationFrame(animate);
+
+    var rawDtMs = now - lastFrameTime;
+    lastFrameTime = now;
+
+    if (perf) perf.recordFrame(rawDtMs);
+
+    var minIntervalMs = 1000 / Math.max(15, settings.waterTargetFPS || 60);
+    if (now - lastRenderTime < minIntervalMs - 1.5) return;
+
+    var dtSec = Math.min((now - lastRenderTime) / 1000, 0.05);
+    lastRenderTime = now;
+    renderFrame(dtSec);
+  }
+
+  function startLoop() {
+    if (rafId || document.hidden || isOccluded || contextLost || settings.prefersReducedMotion) return;
+    lastFrameTime = performance.now();
+    lastRenderTime = lastFrameTime;
+    rafId = requestAnimationFrame(animate);
+  }
+
+  function stopLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  // Render initial frame immediately (smooth hero first paint), then start loop
+  renderFrame(0);
+  startLoop();
+
+  // Context loss & restoration
+  var onContextLost = function (e) {
+    e.preventDefault();
+    contextLost = true;
+    stopLoop();
+    enableFallback();
+  };
+  var onContextRestored = function () {
+    contextLost = false;
+    container.classList.remove('webgl-fallback');
+    document.documentElement.setAttribute('data-webgl', 'supported');
+    applySizeAndQuality();
+    renderFrame(0);
+    startLoop();
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost, false);
+  canvas.addEventListener('webglcontextrestored', onContextRestored, false);
+
+  // Visibility pause/resume
+  var onVisibilityChange = function () {
+    if (document.hidden) stopLoop();
+    else startLoop();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  // Debounced resize & orientation handling
+  var resizeTimer = null;
+  var onResize = function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(applySizeAndQuality, 140);
+  };
+  var onOrientation = function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(applySizeAndQuality, 260);
+  };
+  window.addEventListener('resize', onResize, { passive: true });
+  window.addEventListener('orientationchange', onOrientation, { passive: true });
+
+  // Subscribe to dynamic adaptive performance tier changes
+  var unsubscribePerf = perf
+    ? perf.onChange(function () {
+        applySizeAndQuality();
+        if (settings.prefersReducedMotion) stopLoop();
+        else startLoop();
+      })
+    : function () {};
+
+  // Clean disposal helper (prevents memory leaks on bfcache/unload)
+  function dispose() {
+    stopLoop();
+    clearTimeout(resizeTimer);
+    unsubscribePerf();
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerdown', onPointerDown);
+    window.removeEventListener('touchmove', onTouchMove);
+    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('orientationchange', onOrientation);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    canvas.removeEventListener('webglcontextlost', onContextLost);
+    canvas.removeEventListener('webglcontextrestored', onContextRestored);
+
+    if (waterTarget) waterTarget.dispose();
+    quadGeo.dispose();
+    waterMaterial.dispose();
+    blitMaterial.dispose();
+    terrainGeo.dispose();
+    terrainMaterial.dispose();
+    renderer.dispose();
+  }
+
+  // Expose lightweight control API so tech-webgl.js can pause background when fully occluded
+  window.PortfolioWebGL = {
+    setOccluded: function (occluded) {
+      var next = Boolean(occluded);
+      if (next === isOccluded) return;
+      isOccluded = next;
+      if (isOccluded) stopLoop();
+      else startLoop();
+    },
+    dispose: dispose
+  };
+
+  window.addEventListener('beforeunload', dispose, { once: true });
+  } // end bootScene
+
+  // Schedule WebGL boot via requestIdleCallback when available so LCP/first-paint stay instant
+  function scheduleBoot() {
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(bootScene, { timeout: 600 });
+    } else if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () { setTimeout(bootScene, 0); });
+    } else {
+      setTimeout(bootScene, 16);
+    }
+  }
+  scheduleBoot();
+})();
