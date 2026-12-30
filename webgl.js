@@ -31,7 +31,8 @@ if (container && typeof THREE !== 'undefined') {
       viewportHeight = Math.max(1, window.innerHeight);
       const ceiling = Math.min(window.devicePixelRatio || 1, 2,
         Math.sqrt(pixelBudget / (viewportWidth * viewportHeight)));
-      renderRatio = Math.max(0.35, ceiling * quality);
+      // Never raise the ratio above the pixel budget, even on ultra-wide/8K displays.
+      renderRatio = ceiling * quality;
       renderer.setPixelRatio(renderRatio);
       renderer.setSize(viewportWidth, viewportHeight);
     }
