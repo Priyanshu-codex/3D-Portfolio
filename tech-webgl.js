@@ -22,8 +22,9 @@ if (techContainer && typeof THREE !== 'undefined') {
     const height = Math.max(1, techContainer.clientHeight);
     const pixelBudget = window.matchMedia('(pointer: coarse)').matches ? 350000 : 800000;
     let quality = 1;
-    const chooseRatio = (w, h) => Math.max(0.35, Math.min(window.devicePixelRatio || 1, 2,
-      Math.sqrt(pixelBudget / (w * h))) * quality);
+    // Preserve the pixel budget even when it requires a ratio below 0.35.
+    const chooseRatio = (w, h) => Math.min(window.devicePixelRatio || 1, 2,
+      Math.sqrt(pixelBudget / (w * h))) * quality;
     const pixelRatio = chooseRatio(width, height);
     techRenderer.setPixelRatio(pixelRatio);
     techRenderer.setSize(width, height);
