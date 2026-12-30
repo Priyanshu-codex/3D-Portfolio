@@ -433,7 +433,7 @@ a {
 .top-right-info {
   position: absolute;
   top: calc(2.5rem + env(safe-area-inset-top, 0px));
-  right: 5vw;
+  right: max(5vw, calc(64px + env(safe-area-inset-right, 0px)));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -560,10 +560,10 @@ a {
 }
 
 .sound-icon {
-  position: absolute;
-  top: 62%;
-  left: calc(100% + 6px);
-  right: auto;
+  position: fixed;
+  top: calc(20px + env(safe-area-inset-top, 0px));
+  right: calc(20px + env(safe-area-inset-right, 0px));
+  left: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -575,11 +575,11 @@ a {
   color: #111;
   cursor: pointer;
   padding: 0;
-  transform: translateY(-50%) rotate(-25deg);
+  transform: rotate(-25deg);
   transform-origin: center center;
   transition: transform 0.25s ease, opacity 0.25s ease, color 0.25s ease;
   opacity: 0.68;
-  z-index: 10;
+  z-index: 1000;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -598,7 +598,7 @@ a {
 
 .sound-icon:hover {
   opacity: 1;
-  transform: translateY(-50%) rotate(-25deg) scale(1.16);
+  transform: rotate(-25deg) scale(1.16);
 }
 
 .sound-icon:focus-visible {
@@ -1448,7 +1448,8 @@ a {
   }
 
   .top-right-info {
-    top: calc(1.35rem + env(safe-area-inset-top, 0px));
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    right: 5vw;
     font-size: 0.78rem;
   }
 
@@ -1468,14 +1469,13 @@ a {
   }
 
   .sound-icon {
-    position: absolute;
-    top: 62%;
-    left: calc(100% + 4px);
-    right: auto;
+    top: calc(16px + env(safe-area-inset-top, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    left: auto;
     width: 28px;
     height: 28px;
     opacity: 0.75;
-    transform: translateY(-50%) rotate(-25deg);
+    transform: rotate(-25deg);
     transform-origin: center center;
   }
 
@@ -1546,10 +1546,6 @@ a {
     font-size: clamp(2.2rem, 12.6vw, 5.2rem);
   }
 
-  .sound-icon {
-    left: calc(100% + 2px);
-  }
-
   .navbar {
     gap: 0.55rem;
     padding: 0.5rem 0.72rem;
@@ -1579,6 +1575,10 @@ a {
   .top-left-greeting,
   .top-right-info {
     top: calc(0.9rem + env(safe-area-inset-top, 0px));
+  }
+
+  .top-right-info {
+    right: max(5vw, calc(64px + env(safe-area-inset-right, 0px)));
   }
 
   .hero-section {

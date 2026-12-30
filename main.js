@@ -1503,16 +1503,6 @@
     var firstLetters = [];
     if (firstEl) {
       firstLetters = buildLineSpans(firstEl, firstEl.textContent.trim(), 'en', 0);
-      var speakerBtn = document.getElementById('sound-toggle');
-      var lastFirstLetter = firstLetters[firstLetters.length - 1];
-      if (speakerBtn && lastFirstLetter) {
-        // Hide just the decorative glyph, never the interactive speaker child.
-        var anchorWrap = document.createElement('span');
-        anchorWrap.className = 'hero-letter-anchor';
-        lastFirstLetter.parentNode.insertBefore(anchorWrap, lastFirstLetter);
-        anchorWrap.appendChild(lastFirstLetter);
-        anchorWrap.appendChild(speakerBtn);
-      }
     }
 
     var surnameLetters = [];
