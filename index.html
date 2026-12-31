@@ -26,28 +26,17 @@
 </head>
 <body>
   
-  <!-- Custom Cursor -->
-  <div class="cursor-dot"></div>
-  <div class="cursor-outline"></div>
+  <!-- Custom Cursor (Cosmic Energy) -->
+  <canvas class="cursor-trail-canvas" aria-hidden="true"></canvas>
+  <div class="cursor-dot" aria-hidden="true"></div>
+  <div class="cursor-outline" aria-hidden="true">
+    <span class="cursor-ring-arc"></span>
+    <span class="cursor-reticle"></span>
+    <span class="cursor-pulse-ring"></span>
+  </div>
 
   <!-- WebGL Background Container -->
   <div id="webgl-container"></div>
-
-  <!-- Fixed Audio Toggle -->
-  <button
-    id="sound-toggle"
-    type="button"
-    class="sound-icon"
-    aria-label="Pronounce Priyanshu Mahobia"
-    aria-pressed="false"
-    title="Hear pronunciation"
-  >
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-      <path class="speaker-wave wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-      <path class="speaker-wave wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-    </svg>
-  </button>
 
   <!-- Main Content Wrapper for Lenis -->
   <div id="smooth-wrapper">
@@ -64,7 +53,7 @@
         <ul class="nav-links">
           <li><a href="#about" class="magnetic">About</a></li>
           <li><a href="#projects" class="magnetic">Work</a></li>
-          <li><a href="#contact" class="magnetic">Contact</a></li>
+          <li><a href="#experience" class="magnetic">The Journey</a></li>
         </ul>
         <a href="#contact" class="nav-cta magnetic">Let's talk &rarr;</a>
       </nav>
@@ -128,6 +117,20 @@
                <span class="title-line" id="title-first">Priyanshu</span>
                <span class="title-line" id="title-last">Mahobia</span>
             </h1>
+            <button
+              id="sound-toggle"
+              type="button"
+              class="sound-icon"
+              aria-label="Pronounce Priyanshu Mahobia"
+              aria-pressed="false"
+              title="Hear pronunciation"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path class="speaker-wave wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path class="speaker-wave wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+            </button>
           </div>
 
           <p class="hero-role">Creative Developer & CS Student</p>
@@ -287,42 +290,167 @@
           <div class="container project-header-container">
             <h2 class="section-title">Selected Works</h2>
           </div>
-          
+
           <div class="projects-scroll-track">
             <div class="project-list">
-              
-              <div class="project-card magnetic-card">
-                <div class="project-image">
-                  <div class="placeholder-img">Project Alpha</div>
-                </div>
-                <div class="project-info">
-                  <h3>E-Commerce Platform</h3>
-                  <p>A full-stack cinematic shopping experience.</p>
-                  <span class="tech-tag">React + ThreeJS</span>
-                </div>
-              </div>
 
-              <div class="project-card magnetic-card">
-                <div class="project-image">
-                  <div class="placeholder-img">Project Beta</div>
+              <!-- 1. Codrion -->
+              <article class="project-card project-card--codrion magnetic-card" aria-label="Codrion">
+                <img class="project-card-bg" src="assets/projects/codrion.jpg" alt="" loading="lazy" decoding="async" />
+                <div class="project-card-overlay" aria-hidden="true"></div>
+                <div class="project-card-sheen" aria-hidden="true"></div>
+                <div class="project-card-content">
+                  <div class="project-card-top">
+                    <span class="project-card-chip" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="8 7 3 12 8 17"></polyline>
+                        <polyline points="16 7 21 12 16 17"></polyline>
+                        <line x1="14" y1="4" x2="10" y2="20"></line>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="project-card-center">
+                    <h3 class="project-card-title">Codrion</h3>
+                  </div>
+                  <div class="project-card-bottom">
+                    <div class="project-card-meta">
+                      <span class="project-card-label">Category</span>
+                      <span class="project-card-value">Technology &amp; Dev</span>
+                    </div>
+                  </div>
                 </div>
-                <div class="project-info">
-                  <h3>Creative Agency</h3>
-                  <p>Award-winning interactive portfolio for an agency.</p>
-                  <span class="tech-tag">HTML + GSAP</span>
-                </div>
-              </div>
+              </article>
 
-              <div class="project-card magnetic-card">
-                <div class="project-image">
-                  <div class="placeholder-img">Project Gamma</div>
+              <!-- 2. Fraud Lens AI -->
+              <article class="project-card project-card--fraud-lens magnetic-card" aria-label="Fraud Lens AI">
+                <img class="project-card-bg" src="assets/projects/fraud-lens-ai.jpg" alt="" loading="lazy" decoding="async" />
+                <div class="project-card-overlay" aria-hidden="true"></div>
+                <div class="project-card-sheen" aria-hidden="true"></div>
+                <div class="project-card-content">
+                  <div class="project-card-top">
+                    <span class="project-card-chip" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        <circle cx="12" cy="11" r="2.5"></circle>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="project-card-center">
+                    <h3 class="project-card-title">Fraud Lens AI</h3>
+                  </div>
+                  <div class="project-card-bottom">
+                    <div class="project-card-meta">
+                      <span class="project-card-label">Category</span>
+                      <span class="project-card-value">AI &amp; Finance</span>
+                    </div>
+                  </div>
                 </div>
-                <div class="project-info">
-                  <h3>WebGL Data Viz</h3>
-                  <p>Abstract 3D representations of data sets.</p>
-                  <span class="tech-tag">JavaScript + WebGL</span>
+              </article>
+
+              <!-- 3. CSIT Mentor Diary -->
+              <article class="project-card project-card--csit magnetic-card" aria-label="CSIT Mentor Diary">
+                <img class="project-card-bg" src="assets/projects/csit-mentor-diary.jpg" alt="" loading="lazy" decoding="async" />
+                <div class="project-card-overlay" aria-hidden="true"></div>
+                <div class="project-card-sheen" aria-hidden="true"></div>
+                <div class="project-card-content">
+                  <div class="project-card-top">
+                    <span class="project-card-chip" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="project-card-center">
+                    <h3 class="project-card-title">CSIT Mentor Diary</h3>
+                  </div>
+                  <div class="project-card-bottom">
+                    <div class="project-card-meta">
+                      <span class="project-card-label">Category</span>
+                      <span class="project-card-value">Education &amp; Mentoring</span>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </article>
+
+              <!-- 4. Pharma AI -->
+              <article class="project-card project-card--pharma magnetic-card" aria-label="Pharma AI">
+                <img class="project-card-bg" src="assets/projects/pharma-ai.jpg" alt="" loading="lazy" decoding="async" />
+                <div class="project-card-overlay" aria-hidden="true"></div>
+                <div class="project-card-sheen" aria-hidden="true"></div>
+                <div class="project-card-content">
+                  <div class="project-card-top">
+                    <span class="project-card-chip" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10.5 20.5L3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7z"></path>
+                        <line x1="8.5" y1="8.5" x2="15.5" y2="15.5"></line>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="project-card-center">
+                    <h3 class="project-card-title">Pharma AI</h3>
+                  </div>
+                  <div class="project-card-bottom">
+                    <div class="project-card-meta">
+                      <span class="project-card-label">Category</span>
+                      <span class="project-card-value">Pharmaceutical AI</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- 5. Maid Easy -->
+              <article class="project-card project-card--maid-easy magnetic-card" aria-label="Maid Easy">
+                <img class="project-card-bg" src="assets/projects/maid-easy.jpg" alt="" loading="lazy" decoding="async" />
+                <div class="project-card-overlay" aria-hidden="true"></div>
+                <div class="project-card-sheen" aria-hidden="true"></div>
+                <div class="project-card-content">
+                  <div class="project-card-top">
+                    <span class="project-card-chip" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 10.5L12 3l9 7.5"></path>
+                        <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="project-card-center">
+                    <h3 class="project-card-title">Maid Easy</h3>
+                  </div>
+                  <div class="project-card-bottom">
+                    <div class="project-card-meta">
+                      <span class="project-card-label">Category</span>
+                      <span class="project-card-value">Home Services</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- 6. AapniCar -->
+              <article class="project-card project-card--aapnicar magnetic-card" aria-label="AapniCar">
+                <img class="project-card-bg" src="assets/projects/aapnicar.jpg" alt="" loading="lazy" decoding="async" />
+                <div class="project-card-overlay" aria-hidden="true"></div>
+                <div class="project-card-sheen" aria-hidden="true"></div>
+                <div class="project-card-content">
+                  <div class="project-card-top">
+                    <span class="project-card-chip" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M5 17h14M6 17l1.5-5.5A2 2 0 0 1 9.4 10h5.2a2 2 0 0 1 1.9 1.5L18 17"></path>
+                        <circle cx="8" cy="17" r="1.75"></circle>
+                        <circle cx="16" cy="17" r="1.75"></circle>
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="project-card-center">
+                    <h3 class="project-card-title">AapniCar</h3>
+                  </div>
+                  <div class="project-card-bottom">
+                    <div class="project-card-meta">
+                      <span class="project-card-label">Category</span>
+                      <span class="project-card-value">Automotive &amp; Mobility</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
 
             </div>
           </div>
@@ -333,6 +461,7 @@
       <section id="freelance" class="freelance-section">
         <!-- 1. ENTRY GATE -->
         <div class="freelance-entry panel">
+          <div id="warp-tunnel-container" class="warp-tunnel-container" aria-hidden="true"></div>
           <p class="freelance-entry-text">You are entering my freelance universe</p>
         </div>
 
@@ -582,6 +711,7 @@
   <!-- Custom Application Scripts -->
   <script defer src="webgl.js"></script>
   <script defer src="tech-webgl.js"></script>
+  <script defer src="warp-tunnel.js"></script>
   <script defer src="main.js"></script>
 
   <!-- ── Lazy EmailJS Integration (loads only when contact section nears view or is interacted with) ── -->

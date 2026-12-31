@@ -185,61 +185,208 @@
     });
   });
 
-  // ── Custom Cursor Logic (frame-rate-independent smoothing, sleeps when settled) ──
+  // ── Cosmic Energy Custom Cursor (GPU translate3d + Canvas 2D energy trails + click bursts) ──
   var cursorDot = document.querySelector('.cursor-dot');
   var cursorOutline = document.querySelector('.cursor-outline');
+  var cursorCanvas = document.querySelector('.cursor-trail-canvas');
+  var cursorRingArc = cursorOutline ? cursorOutline.querySelector('.cursor-ring-arc') : null;
+  var cursorReticle = cursorOutline ? cursorOutline.querySelector('.cursor-reticle') : null;
+
   if (hasFinePointer && cursorDot && cursorOutline) {
-    var mouseX = 0;
-    var mouseY = 0;
-    var outlineX = 0;
-    var outlineY = 0;
+    var ctx = (cursorCanvas && !prefersReducedMotion) ? cursorCanvas.getContext('2d') : null;
+    var canvasW = window.innerWidth;
+    var canvasH = window.innerHeight;
+    var canvasDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    var resizeCursorCanvas = function () {
+      if (!ctx || !cursorCanvas) return;
+      canvasW = window.innerWidth;
+      canvasH = window.innerHeight;
+      canvasDpr = Math.min(window.devicePixelRatio || 1, 2);
+      cursorCanvas.width = Math.max(1, Math.round(canvasW * canvasDpr));
+      cursorCanvas.height = Math.max(1, Math.round(canvasH * canvasDpr));
+      ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
+    };
+    resizeCursorCanvas();
+    window.addEventListener('resize', resizeCursorCanvas, { passive: true });
+
+    var mouseX = -100;
+    var mouseY = -100;
+    var prevMouseX = -100;
+    var prevMouseY = -100;
+    var outlineX = -100;
+    var outlineY = -100;
+    var ringAngle = 0;
+    var speedSmooth = 0;
+    var scrollBoost = 0;
+    var lastScrollY = window.scrollY || 0;
     var cursorStarted = false;
     var cursorRafId = null;
     var lastCursorFrame = null;
+    var activeCursorState = '';
+
+    var ripples = [];
+
+    var setCursorState = function (state) {
+      if (state === activeCursorState) return;
+      document.body.classList.remove(
+        'cursor-state-cta',
+        'cursor-state-project',
+        'cursor-state-button',
+        'cursor-state-link'
+      );
+      activeCursorState = state;
+      if (state) document.body.classList.add('cursor-state-' + state);
+    };
+
+    var resolveCursorState = function (target) {
+      if (!target || typeof target.closest !== 'function') return '';
+      if (target.closest('.nav-cta, .cta-big-btn, a[href="#contact"]')) return 'cta';
+      if (target.closest('.project-card, .magnetic-card')) return 'project';
+      if (target.closest('button, .btn-submit')) return 'button';
+      if (target.closest('a')) return 'link';
+      return '';
+    };
+
+    var ensureLoop = function () {
+      if (cursorRafId === null && !document.hidden) {
+        lastCursorFrame = null;
+        cursorRafId = requestAnimationFrame(animateCursor);
+      }
+    };
 
     var animateCursor = function (timestamp) {
       cursorRafId = null;
       if (document.hidden) return;
 
+      var dtMs = lastCursorFrame === null ? 1000 / 60 : Math.min(50, timestamp - lastCursorFrame);
+      lastCursorFrame = timestamp;
+      var dt = dtMs / 1000;
+
+      // Instant velocity for energy trail & subtle 3D reticle tilt
+      var dxMove = mouseX - prevMouseX;
+      var dyMove = mouseY - prevMouseY;
+      prevMouseX = mouseX;
+      prevMouseY = mouseY;
+      var instSpeed = Math.hypot(dxMove, dyMove) / Math.max(0.008, dt);
+      speedSmooth += (Math.min(2200, instSpeed) - speedSmooth) * Math.min(1, dt * 10);
+      scrollBoost *= Math.pow(0.88, dtMs / 16.67);
+
       var settled;
-      if (!getPerfSettings().allowCursorSmoothing) {
+      if (!getPerfSettings().allowCursorSmoothing || prefersReducedMotion) {
         outlineX = mouseX;
         outlineY = mouseY;
-        lastCursorFrame = null;
         settled = true;
       } else {
-        var dt = lastCursorFrame === null ? 1000 / 60 : Math.min(50, timestamp - lastCursorFrame);
-        lastCursorFrame = timestamp;
-        var alpha = 1 - Math.pow(0.85, dt / (1000 / 60));
+        var alpha = 1 - Math.pow(0.83, dtMs / (1000 / 60));
         outlineX += (mouseX - outlineX) * alpha;
         outlineY += (mouseY - outlineY) * alpha;
-
-        settled = Math.hypot(mouseX - outlineX, mouseY - outlineY) < 0.1;
+        settled = Math.hypot(mouseX - outlineX, mouseY - outlineY) < 0.15;
         if (settled) {
           outlineX = mouseX;
           outlineY = mouseY;
-          lastCursorFrame = null;
         }
       }
 
-      cursorOutline.style.transform = 'translate3d(' + outlineX + 'px, ' + outlineY + 'px, 0) translate(-50%, -50%)';
-      cursorDot.style.transform = 'translate3d(' + mouseX + 'px, ' + mouseY + 'px, 0) translate(-50%, -50%)';
-      if (!settled) cursorRafId = requestAnimationFrame(animateCursor);
+      // Dynamic ring rotation boosted by state, speed, and scroll velocity
+      if (!prefersReducedMotion) {
+        var baseRotSpeed = activeCursorState === 'button' || activeCursorState === 'cta' ? 140 : 62;
+        ringAngle = (ringAngle + (baseRotSpeed + speedSmooth * 0.18 + scrollBoost * 4.2) * dt) % 360;
+      }
+
+      var tiltX = activeCursorState === 'project' ? Math.max(-18, Math.min(18, -dyMove * 1.1)) : 0;
+      var tiltY = activeCursorState === 'project' ? Math.max(-18, Math.min(18, dxMove * 1.1)) : 0;
+
+      // Subtle velocity-based scale breathing & ring glow (no trailing line)
+      var ringScale = 1 + Math.min(0.14, speedSmooth / 2400);
+      var dotScale = 1 + Math.min(0.22, speedSmooth / 1800);
+
+      cursorDot.style.transform =
+        'translate3d(' + mouseX + 'px, ' + mouseY + 'px, 0) translate(-50%, -50%) rotate(45deg) scale(' + dotScale.toFixed(3) + ')';
+      cursorOutline.style.transform =
+        'translate3d(' + outlineX + 'px, ' + outlineY + 'px, 0) translate(-50%, -50%) scale(' + ringScale.toFixed(3) + ')' +
+        (activeCursorState === 'project' ? ' rotateX(' + tiltX.toFixed(1) + 'deg) rotateY(' + tiltY.toFixed(1) + 'deg)' : '');
+      if (cursorRingArc && !prefersReducedMotion) {
+        cursorRingArc.style.transform = 'rotate(' + ringAngle.toFixed(1) + 'deg)';
+      }
+      if (cursorReticle && activeCursorState === 'project' && !prefersReducedMotion) {
+        cursorReticle.style.transform = 'scale(1) rotate(' + (-ringAngle * 0.25).toFixed(1) + 'deg)';
+      }
+
+      // Canvas 2D: click shockwave ripples only (no cursor trail or connected lines)
+      var hasCanvasWork = false;
+      if (ctx) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+
+        // Update & draw click ripples
+        for (var k = ripples.length - 1; k >= 0; k--) {
+          var rp = ripples[k];
+          rp.life -= dt;
+          if (rp.life <= 0) {
+            ripples.splice(k, 1);
+            continue;
+          }
+          hasCanvasWork = true;
+          var progress = 1 - rp.life / rp.maxLife;
+          var easeOut = 1 - Math.pow(1 - progress, 3);
+          var radius = 10 + easeOut * rp.maxRadius;
+          var rAlpha = (1 - progress) * 0.78;
+          ctx.beginPath();
+          ctx.arc(rp.x, rp.y, radius, 0, Math.PI * 2);
+          ctx.strokeStyle = progress < 0.5
+            ? 'rgba(0, 240, 255,' + rAlpha.toFixed(3) + ')'
+            : 'rgba(136, 0, 255,' + rAlpha.toFixed(3) + ')';
+          ctx.lineWidth = Math.max(0.8, 2.2 * (1 - progress));
+          ctx.stroke();
+        }
+      }
+
+      if (!settled || hasCanvasWork || speedSmooth > 4 || scrollBoost > 0.25 || activeCursorState) {
+        cursorRafId = requestAnimationFrame(animateCursor);
+      } else {
+        lastCursorFrame = null;
+      }
     };
 
-    window.addEventListener('mousemove', function (e) {
+    window.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'touch') return;
       mouseX = e.clientX;
       mouseY = e.clientY;
       if (!cursorStarted) {
         cursorStarted = true;
+        prevMouseX = mouseX;
+        prevMouseY = mouseY;
         outlineX = mouseX;
         outlineY = mouseY;
         document.body.classList.add('cursor-active');
       }
-      if (cursorRafId === null && !document.hidden) {
-        lastCursorFrame = null;
-        cursorRafId = requestAnimationFrame(animateCursor);
-      }
+      ensureLoop();
+    }, { passive: true });
+
+    document.addEventListener('pointerover', function (e) {
+      if (e.pointerType === 'touch') return;
+      setCursorState(resolveCursorState(e.target));
+      ensureLoop();
+    }, { passive: true });
+
+    document.addEventListener('pointerout', function (e) {
+      if (e.pointerType === 'touch') return;
+      if (!e.relatedTarget) setCursorState('');
+    }, { passive: true });
+
+    window.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'touch' || prefersReducedMotion || !ctx) return;
+      ripples.push({ x: e.clientX, y: e.clientY, maxRadius: 46, life: 0.48, maxLife: 0.48 });
+      ensureLoop();
+    }, { passive: true });
+
+    window.addEventListener('scroll', function () {
+      if (prefersReducedMotion || !cursorStarted) return;
+      var y = window.scrollY || 0;
+      var delta = Math.abs(y - lastScrollY);
+      lastScrollY = y;
+      scrollBoost = Math.min(28, scrollBoost + Math.min(10, delta * 0.12));
+      ensureLoop();
     }, { passive: true });
 
     document.addEventListener('visibilitychange', function () {
@@ -247,8 +394,8 @@
         if (cursorRafId !== null) cancelAnimationFrame(cursorRafId);
         cursorRafId = null;
         lastCursorFrame = null;
-      } else if (cursorStarted && cursorRafId === null) {
-        cursorRafId = requestAnimationFrame(animateCursor);
+      } else if (cursorStarted) {
+        ensureLoop();
       }
     });
   }
@@ -284,17 +431,7 @@
     });
   }
 
-  // Hover state for links & buttons
-  if (hasFinePointer) {
-    document.querySelectorAll('a, button, .magnetic-card').forEach(function (el) {
-      el.addEventListener('mouseenter', function () {
-        document.body.classList.add('cursor-hover');
-      }, { passive: true });
-      el.addEventListener('mouseleave', function () {
-        document.body.classList.remove('cursor-hover');
-      }, { passive: true });
-    });
-  }
+  // Hover states for links, buttons, project cards, and CTAs are handled by delegated pointerover above.
 
   // Track active idle float groups so PortfolioPerf tier changes can pause/resume them cleanly
   var floatControllers = [];
@@ -670,6 +807,118 @@
         inner.addEventListener('touchend', endTouch, { passive: true });
         inner.addEventListener('touchcancel', endTouch, { passive: true });
       });
+
+      // ── Additional Upward-Scroll-Only Cinematic 3D Reveal (Principles only) ──
+      // Operates on .principle-card-inner so the existing scrub assembly on
+      // .principle-card and all interactive hover/touch handlers remain untouched.
+      var principleInners = principleCards
+        .map(function (c) { return c.querySelector('.principle-card-inner'); })
+        .filter(Boolean);
+
+      if (principleInners.length > 0) {
+        var upRevealArmed = false;
+        var upRevealRunning = false;
+        var upRevealTl = null;
+
+        var clearUpSheen = function (inners) {
+          inners.forEach(function (el) {
+            el.classList.remove('is-up-reveal');
+          });
+        };
+
+        var triggerPrinciplesUpReveal = function () {
+          if (upRevealRunning || !upRevealArmed) return;
+          upRevealArmed = false;
+          upRevealRunning = true;
+
+          var isMobile = window.innerWidth <= 768;
+          var startRotX = isMobile ? -14 : -22;
+          var startY = isMobile ? 28 : 44;
+          var startZ = isMobile ? -60 : -110;
+          var startScale = isMobile ? 0.95 : 0.92;
+          var targets = principleInners.filter(function (el) {
+            return !el.classList.contains('is-interacting');
+          });
+
+          if (!targets.length) {
+            upRevealRunning = false;
+            return;
+          }
+
+          if (upRevealTl) upRevealTl.kill();
+          clearUpSheen(targets);
+
+          upRevealTl = gsap.timeline({
+            onComplete: function () {
+              gsap.set(targets, { clearProps: 'transform,opacity,boxShadow,transformPerspective' });
+              clearUpSheen(targets);
+              upRevealRunning = false;
+            }
+          });
+
+          targets.forEach(function (el, idx) {
+            var dirSign = (idx % 2 === 0) ? -1 : 1;
+            var startRotY = isMobile ? dirSign * 7 : dirSign * 14;
+            var startTime = idx * (isMobile ? 0.075 : 0.085);
+
+            upRevealTl.fromTo(
+              el,
+              {
+                transformPerspective: 1200,
+                y: startY,
+                z: startZ,
+                rotationX: startRotX,
+                rotationY: startRotY,
+                scale: startScale,
+                opacity: 0.28,
+                boxShadow: '0 26px 54px rgba(17, 17, 17, 0.16)'
+              },
+              {
+                y: 0,
+                z: 0,
+                rotationX: 0,
+                rotationY: 0,
+                scale: 1,
+                opacity: 1,
+                boxShadow: '0 0 0 rgba(17, 17, 17, 0)',
+                duration: isMobile ? 0.72 : 0.88,
+                ease: 'power3.out',
+                overwrite: 'auto',
+                onStart: function () {
+                  // Restart the subtle CSS light sweep cleanly
+                  void el.offsetWidth;
+                  el.classList.add('is-up-reveal');
+                }
+              },
+              startTime
+            );
+          });
+        };
+
+        ScrollTrigger.create({
+          trigger: principlesSection,
+          start: 'top 82%',
+          end: 'bottom 20%',
+          onEnter: function () {
+            // Downward entry: explicitly do NOT trigger the upward reveal
+            upRevealArmed = false;
+          },
+          onLeave: function () {
+            // User scrolled past Principles going down -> arm for upward return
+            upRevealArmed = true;
+          },
+          onEnterBack: function () {
+            // Trigger ONLY when scrolling upward back into Principles
+            triggerPrinciplesUpReveal();
+          },
+          onLeaveBack: function () {
+            upRevealArmed = false;
+            if (upRevealTl && upRevealRunning) {
+              upRevealTl.progress(1);
+            }
+          }
+        });
+      }
     }
 
     // ── Tech Stack Organic Orbs: Reveal, Float (paused off-screen), and 3D Tilt Matrix ──
@@ -1503,6 +1752,16 @@
     var firstLetters = [];
     if (firstEl) {
       firstLetters = buildLineSpans(firstEl, firstEl.textContent.trim(), 'en', 0);
+      var speakerBtn = document.getElementById('sound-toggle');
+      var lastFirstLetter = firstLetters[firstLetters.length - 1];
+      if (speakerBtn && lastFirstLetter) {
+        // Hide just the decorative glyph, never the interactive speaker child.
+        var anchorWrap = document.createElement('span');
+        anchorWrap.className = 'hero-letter-anchor';
+        lastFirstLetter.parentNode.insertBefore(anchorWrap, lastFirstLetter);
+        anchorWrap.appendChild(lastFirstLetter);
+        anchorWrap.appendChild(speakerBtn);
+      }
     }
 
     var surnameLetters = [];

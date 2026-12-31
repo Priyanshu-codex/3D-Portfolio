@@ -479,9 +479,17 @@
         pendingPointer = null;
       }
 
-      plane.position.y = -20 + scrollY * 0.01;
-      camera.position.z = 100 - scrollY * 0.01;
-      plane.rotation.z = elapsed * 0.05;
+      var maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      var scrollFrac = Math.min(1, Math.max(0, scrollY / maxScroll));
+      var depthWave = Math.sin(scrollFrac * Math.PI * 2.0);
+      var depthCos = Math.cos(scrollFrac * Math.PI * 2.0);
+
+      // Keep the WebGL universe continuously framed across the entire page height
+      // while adding smooth spatial depth & parallax as the user scrolls.
+      plane.position.y = -18 + Math.sin(scrollFrac * Math.PI) * 6.0;
+      camera.position.z = 92 + depthCos * 14.0;
+      camera.position.y = 20 + depthWave * 4.5;
+      plane.rotation.z = elapsed * 0.05 + scrollFrac * Math.PI * 0.65;
 
       waterUniforms.u_time.value = elapsed;
       terrainUniforms.u_time.value = elapsed;
