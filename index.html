@@ -2,14 +2,27 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5f5f5" />
   <title>Priyanshu Mahobia | Creative Developer</title>
   <meta name="description" content="Portfolio of Priyanshu Mahobia, a Computer Science student and Creative Developer." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23111111'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Inter,Arial,sans-serif' font-weight='800' font-size='28'%3EPM%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@300;400;600;700&family=Inter:wght@400;800;900&family=Noto+Sans+Devanagari:wght@800;900&family=Noto+Sans+KR:wght@800;900&family=Noto+Sans+JP:wght@800;900&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Core Inter font loaded non-blocking with display=swap for near-zero CLS -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"></noscript>
+  <!-- Subsetted multilingual surname fonts loaded non-blocking (~2KB vs 435KB) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@900&text=%E0%A4%AE%E0%A4%B9%E0%A5%8B%E0%A4%AC%E0%A4%BF%E0%A4%AF%E0%A4%BE&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@900&text=%EB%A7%88%ED%98%B8%EB%B9%84%EC%95%84&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&text=%E3%83%9E%E3%83%9B%E3%83%93%E3%82%A2&display=swap" media="print" onload="this.media='all'">
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@900&text=%E0%A4%AE%E0%A4%B9%E0%A5%8B%E0%A4%AC%E0%A4%BF%E0%A4%AF%E0%A4%BE&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@900&text=%EB%A7%88%ED%98%B8%EB%B9%84%EC%95%84&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&text=%E3%83%9E%E3%83%9B%E3%83%93%E3%82%A2&display=swap">
+  </noscript>
 </head>
 <body>
   
@@ -19,6 +32,22 @@
 
   <!-- WebGL Background Container -->
   <div id="webgl-container"></div>
+
+  <!-- Fixed Audio Toggle -->
+  <button
+    id="sound-toggle"
+    type="button"
+    class="sound-icon"
+    aria-label="Pronounce Priyanshu Mahobia"
+    aria-pressed="false"
+    title="Hear pronunciation"
+  >
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+      <path class="speaker-wave wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      <path class="speaker-wave wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+    </svg>
+  </button>
 
   <!-- Main Content Wrapper for Lenis -->
   <div id="smooth-wrapper">
@@ -99,20 +128,6 @@
                <span class="title-line" id="title-first">Priyanshu</span>
                <span class="title-line" id="title-last">Mahobia</span>
             </h1>
-            <button
-              id="sound-toggle"
-              type="button"
-              class="sound-icon"
-              aria-label="Pronounce Priyanshu Mahobia"
-              aria-pressed="false"
-              title="Hear pronunciation"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                <path class="speaker-wave wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                <path class="speaker-wave wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-              </svg>
-            </button>
           </div>
 
           <p class="hero-role">Creative Developer & CS Student</p>
@@ -552,47 +567,95 @@
     </div>
   </div>
 
-  <!-- Scripts -->
+  <!-- Scripts (deferred for non-blocking parse & paint; preserves strict execution order) -->
+  <script defer src="performance.js"></script>
   <!-- GSAP & ScrollTrigger -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
   
   <!-- Lenis for Smooth Scrolling -->
-  <script src="https://unpkg.com/lenis@1.0.45/dist/lenis.min.js"></script>
+  <script defer src="https://unpkg.com/lenis@1.0.45/dist/lenis.min.js"></script>
   
   <!-- Three.js -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
   
   <!-- Custom Application Scripts -->
-  <script src="webgl.js"></script>
-  <script src="tech-webgl.js"></script>
-  <script src="main.js"></script>
+  <script defer src="webgl.js"></script>
+  <script defer src="tech-webgl.js"></script>
+  <script defer src="main.js"></script>
 
-  <!-- ── EmailJS Integration ── -->
-  <script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+  <!-- ── Lazy EmailJS Integration (loads only when contact section nears view or is interacted with) ── -->
   <script>
     (function () {
+      var EMAILJS_SRC = "https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js";
       var EMAILJS_PUBLIC_KEY = "dB2NGprU5Wh8ur5GE";
       var EMAILJS_SERVICE_ID = "default";
       var EMAILJS_ADMIN_TEMPLATE_ID = "template_dye219y";
       var EMAILJS_AUTOREPLY_TEMPLATE_ID = "template_nx0uu2c";
 
-      // 1. Initialize EmailJS safely if SDK loaded
       var isEmailJSReady = false;
-      if (typeof emailjs !== "undefined" && typeof emailjs.init === "function") {
-        try {
-          emailjs.init(EMAILJS_PUBLIC_KEY);
-          isEmailJSReady = true;
-        } catch (initErr) {
-          console.error("EmailJS initialization error:", initErr);
+      var sdkLoadPromise = null;
+
+      function loadEmailJS() {
+        if (isEmailJSReady) return Promise.resolve(true);
+        if (typeof emailjs !== "undefined" && typeof emailjs.init === "function") {
+          try {
+            emailjs.init(EMAILJS_PUBLIC_KEY);
+            isEmailJSReady = true;
+            return Promise.resolve(true);
+          } catch (initErr) {
+            console.error("EmailJS initialization error:", initErr);
+            return Promise.resolve(false);
+          }
         }
+        if (sdkLoadPromise) return sdkLoadPromise;
+
+        sdkLoadPromise = new Promise(function (resolve) {
+          var s = document.createElement("script");
+          s.src = EMAILJS_SRC;
+          s.async = true;
+          s.onload = function () {
+            if (typeof emailjs !== "undefined" && typeof emailjs.init === "function") {
+              try {
+                emailjs.init(EMAILJS_PUBLIC_KEY);
+                isEmailJSReady = true;
+                resolve(true);
+                return;
+              } catch (initErr) {
+                console.error("EmailJS initialization error:", initErr);
+              }
+            }
+            resolve(false);
+          };
+          s.onerror = function () {
+            sdkLoadPromise = null;
+            resolve(false);
+          };
+          document.head.appendChild(s);
+        });
+
+        return sdkLoadPromise;
       }
 
-      // 2. Detect the existing contact form
+      // Detect the existing contact form
+      var contactSection = document.getElementById("contact");
       var form = document.querySelector("#contact form") || document.querySelector("form.glass-form") || document.querySelector("form");
       if (!form) return;
 
-      // 3. Toast helper (no alert, no layout change)
+      // Preload EmailJS when approaching the contact section or focusing inputs
+      if (contactSection && typeof IntersectionObserver !== "undefined") {
+        var contactObs = new IntersectionObserver(function (entries) {
+          if (entries.some(function (e) { return e.isIntersecting; })) {
+            loadEmailJS();
+            contactObs.disconnect();
+          }
+        }, { rootMargin: "400px 0px" });
+        contactObs.observe(contactSection);
+      }
+      form.addEventListener("focusin", function () { loadEmailJS(); }, { once: true, passive: true });
+      form.addEventListener("pointerenter", function () { loadEmailJS(); }, { once: true, passive: true });
+
+      // Toast helper (no alert, no layout change)
       function showToast(msg, isError) {
         var toast = document.createElement("div");
         toast.setAttribute("role", isError ? "alert" : "status");
@@ -626,12 +689,11 @@
 
       var isSubmitting = false;
 
-      // 4. Submit event listener — does NOT modify the form design
+      // Submit event listener — does NOT modify the form design
       form.addEventListener("submit", function (e) {
         e.preventDefault();
         if (isSubmitting) return;
 
-        // Extract values — supports both name="" and id="" attributes
         var nameEl    = form.querySelector('[name="name"]')    || form.querySelector('#name');
         var emailEl   = form.querySelector('[name="email"]')   || form.querySelector('#email');
         var messageEl = form.querySelector('[name="message"]') || form.querySelector('#message');
@@ -642,7 +704,6 @@
           message: messageEl ? messageEl.value.trim() : "",
         };
 
-        // Validation (rejects empty and whitespace-only values + basic email format)
         if (!data.name) {
           showToast("Please enter your name.", true);
           if (nameEl) nameEl.focus();
@@ -660,22 +721,6 @@
           return;
         }
 
-        // Guard unavailable EmailJS service / SDK
-        if (typeof emailjs === "undefined" || typeof emailjs.send !== "function") {
-          showToast("❌ Email service is temporarily unavailable. Please try again later.", true);
-          return;
-        }
-        if (!isEmailJSReady) {
-          try {
-            emailjs.init(EMAILJS_PUBLIC_KEY);
-            isEmailJSReady = true;
-          } catch (retryErr) {
-            console.error("EmailJS re-init error:", retryErr);
-            showToast("❌ Email service is temporarily unavailable. Please try again later.", true);
-            return;
-          }
-        }
-
         var submitBtn = form.querySelector('[type="submit"]');
         var btnTextEl = submitBtn ? submitBtn.querySelector("span") : null;
         var originalBtnText = btnTextEl ? btnTextEl.textContent : (submitBtn ? submitBtn.textContent : "");
@@ -691,24 +736,29 @@
           submitBtn.textContent = "Sending...";
         }
 
-        // 5. Send admin notification first, then visitor auto-reply.
-        // This prevents duplicate admin emails if the auto-reply fails after delivery.
-        emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_ADMIN_TEMPLATE_ID, data)
-          .then(function () {
-            return emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_AUTOREPLY_TEMPLATE_ID, data)
+        loadEmailJS()
+          .then(function (ready) {
+            if (!ready || typeof emailjs === "undefined" || typeof emailjs.send !== "function") {
+              showToast("❌ Email service is temporarily unavailable. Please try again later.", true);
+              return null;
+            }
+            return emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_ADMIN_TEMPLATE_ID, data)
               .then(function () {
-                showToast("✅ Message sent! I'll get back to you soon.", false);
-                form.reset();
+                return emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_AUTOREPLY_TEMPLATE_ID, data)
+                  .then(function () {
+                    showToast("✅ Message sent! I'll get back to you soon.", false);
+                    form.reset();
+                  })
+                  .catch(function (autoReplyErr) {
+                    console.warn("EmailJS auto-reply error:", autoReplyErr);
+                    showToast("✅ Message received! (Auto-reply could not be sent right now.)", false);
+                    form.reset();
+                  });
               })
-              .catch(function (autoReplyErr) {
-                console.warn("EmailJS auto-reply error:", autoReplyErr);
-                showToast("✅ Message received! (Auto-reply could not be sent right now.)", false);
-                form.reset();
+              .catch(function (adminErr) {
+                console.error("EmailJS error:", adminErr);
+                showToast("❌ Oops! Something went wrong. Please try again.", true);
               });
-          })
-          .catch(function (adminErr) {
-            console.error("EmailJS error:", adminErr);
-            showToast("❌ Oops! Something went wrong. Please try again.", true);
           })
           .finally(function () {
             isSubmitting = false;
